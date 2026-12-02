@@ -5,9 +5,31 @@
     .border-navy {
         border-color: var(--primary-navy) !important;
     }
+
     .badge-navy {
         background-color: var(--primary-navy) !important;
-        color: #ffffff !important; /* Teks putih agar kontras dengan background navy */
+        color: #ffffff !important;
+    }
+
+    /* TAMBAHAN BARU AGAR SAMA DENGAN AUDITEE */
+    .badge-orange {
+        background-color: #f57e20 !important;
+        /* Oranye Polban */
+        color: #ffffff !important;
+    }
+
+    .badge-purple {
+        background-color: #6f42c1 !important;
+        /* Ungu */
+        color: #ffffff !important;
+    }
+
+    .border-orange {
+        border-color: #f57e20 !important;
+    }
+
+    .border-purple {
+        border-color: #6f42c1 !important;
     }
 </style>
 <h4 class="fw-bold mb-4 d-none d-lg-block" style="color: var(--primary-navy);">Dashboard Auditor</h4>
@@ -59,6 +81,14 @@
         <span>Menunggu Penilaian: Auditee sudah submit jawaban</span>
     </div>
     <div class="d-flex align-items-center">
+        <span class="badge badge-orange me-2" style="width: 12px; height: 12px; border-radius: 50%;"></span>
+        <span>Menunggu Revisi: Perlu perbaikan dari Auditee</span>
+    </div>
+    <div class="d-flex align-items-center">
+        <span class="badge badge-purple me-2" style="width: 12px; height: 12px; border-radius: 50%;"></span>
+        <span>Menunggu Finalisasi: Menunggu penyelesaian akhir</span>
+    </div>
+    <div class="d-flex align-items-center">
         <span class="badge bg-success me-2" style="width: 12px; height: 12px; border-radius: 50%;"></span>
         <span>Selesai: Audit telah finalized</span>
     </div>
@@ -67,27 +97,47 @@
 <div class="row g-4">
     <?php if (!empty($audits)): ?>
         <?php foreach ($audits as $audit):
+            // 1. Tentukan Border Kiri
             $border = match ($audit->status) {
-                'menunggu_jawaban' => 'border-info',        // Biru muda
-                'menunggu_penilaian' => 'border-warning',   // Kuning
-                'aktif' => 'border-navy',                   // Biru tua
-                'selesai' => 'border-success',              // Hijau
-                default => 'border-secondary'               // Abu-abu (fallback)
+                'menunggu_jawaban' => 'border-info',
+                'menunggu_penilaian' => 'border-warning',
+                'menunggu_revisi' => 'border-orange',       // ✅ BARU: Oranye Polban
+                'menunggu_finalisasi' => 'border-purple',   // ✅ BARU: Ungu
+                'aktif' => 'border-navy',
+                'selesai' => 'border-success',
+                default => 'border-secondary'
             };
+
+            // 2. Tentukan Warna Badge
+            $badgeClass = match ($audit->status) {
+                'menunggu_jawaban' => 'bg-info text-dark',
+                'menunggu_penilaian' => 'bg-warning text-dark',
+                'menunggu_revisi' => 'badge-orange',        // ✅ BARU: Oranye Polban
+                'menunggu_finalisasi' => 'badge-purple',    // ✅ BARU: Ungu
+                'aktif' => 'badge-navy',
+                'selesai' => 'bg-success',
+                default => 'bg-secondary'
+            };
+
+            // 3. Format Teks Status (Capitalize & Replace Underscore)
+            $statusText = ucfirst(str_replace('_', ' ', $audit->status));
         ?>
             <div class="col-lg-4 col-md-6">
                 <div class="card h-100 border-start border-4 <?= $border ?>" style="border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.04);">
                     <div class="card-body p-4">
-                        <span class="badge rounded-pill px-3 py-2 mb-3 
-    <?= match ($audit->status) {
-                'menunggu_jawaban' => 'bg-info text-dark',      // Biru muda
-                'menunggu_penilaian' => 'bg-warning text-dark', // Kuning
-                'aktif' => 'badge-navy',                        // Biru tua
-                'selesai' => 'bg-success',                      // Hijau
-                default => 'bg-secondary'                       // Abu-abu (fallback)
-            } ?>">
-                            <?= ucfirst(str_replace('_', ' ', $audit->status)) ?>
+
+                        <!-- Badge Status yang sudah diperbaiki -->
+                        <span class="badge rounded-pill px-3 py-2 mb-3 <?= $badgeClass ?>">
+                            <?= $statusText ?>
                         </span>
+                        
+                        <?php if (!empty($audit->improve_count) && $audit->improve_count > 0): ?>
+                            <span class="badge bg-info text-dark rounded-pill px-3 py-2 mb-3 ms-2">
+                                <i class="bi bi-arrow-up-circle me-1"></i>
+                                <?= $audit->improve_count ?> Request Improve
+                            </span>
+                        <?php endif; ?>
+
                         <h6 class="fw-bold mb-2"><?= esc($audit->title) ?></h6>
 
                         <!-- Info Auditee -->
@@ -95,24 +145,25 @@
                             <i class="bi bi-building me-1"></i> Auditee: <?= esc($audit->auditee_name ?? 'N/A') ?>
                         </p>
 
-                        <!-- Info Auditor (BARU DITAMBAHKAN) -->
+                        <!-- Info Auditor -->
                         <p class="text-muted small mb-3">
                             <i class="bi bi-person-check me-1"></i> Auditor: <?= esc($audit->auditor_name ?? 'Administrator') ?>
                         </p>
+
                         <div class="mt-auto pt-3 border-top d-flex gap-2">
                             <a href="/audit/detail/<?= $audit->id ?>" class="btn btn-outline-secondary btn-sm flex-grow-1">Lihat Detail</a>
-                            <?php if ($audit->status === 'menunggu_penilaian'): ?>
-                                <a href="/audit/nilai/<?= $audit->id ?>" class="btn btn-warning flex-grow-1 text-black"">Nilai Sekarang</a>
+                            <?php if (in_array($audit->status, ['menunggu_penilaian', 'menunggu_revisi', 'menunggu_finalisasi'])): ?>
+                                <a href="/audit/nilai/<?= $audit->id ?>" class="btn btn-warning flex-grow-1 text-black">Nilai Sekarang</a>
                             <?php endif; ?>
                         </div>
                     </div>
                 </div>
             </div>
-            <?php endforeach; ?>
-        <?php else: ?>
-            <div class=" col-12 text-center py-5 text-muted">
-                                    <i class="bi bi-inbox fs-1 d-block mb-3"></i> Belum ada data audit.
-                        </div>
-                    <?php endif; ?>
-                    </div>
-                    <?= $this->endSection() ?>
+        <?php endforeach; ?>
+    <?php else: ?>
+        <div class=" col-12 text-center py-5 text-muted">
+            <i class="bi bi-inbox fs-1 d-block mb-3"></i> Belum ada data audit.
+        </div>
+    <?php endif; ?>
+</div>
+<?= $this->endSection() ?>

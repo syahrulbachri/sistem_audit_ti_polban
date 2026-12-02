@@ -91,6 +91,7 @@ class Autoload extends AutoloadConfig
     public array $helpers = [
         'url',
         'form',
-        'activity',  
+        'activity',
+        'audit',
     ];
 }
