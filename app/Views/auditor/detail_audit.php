@@ -480,10 +480,14 @@
                                                     <span class="badge bg-primary me-2"><?= $no ?></span>
                                                     <code class="badge bg-secondary"><?= esc($q->clause_code) ?></code>
 
+                                                    <?php
+                                                    $isPerfect = ($q->score !== null && (float)$q->score >= $maxScore);
+                                                    $showRevisiBadge = $needsAction && !$isPerfect && ($q->is_improve_request != 1);
+                                                    ?>
                                                     <?php if ($needsAction): ?>
                                                         <?php if ($q->is_improve_request == 1): ?>
                                                             <span class="badge bg-info text-dark ms-2"><i class="bi bi-arrow-up-circle me-1"></i>Request Improve</span>
-                                                        <?php else: ?>
+                                                        <?php elseif ($showRevisiBadge): ?>
                                                             <span class="badge bg-danger ms-2"><i class="bi bi-exclamation-triangle me-1"></i>Perlu Revisi</span>
                                                         <?php endif; ?>
                                                     <?php endif; ?>
@@ -497,14 +501,28 @@
                                                     <p class="mb-0 small mt-1"><?= nl2br(esc($q->answer ?? 'Tidak ada jawaban')) ?></p>
                                                 </div>
 
-                                                <!-- Catatan Revisi (Jika ada) -->
-                                                <?php if ($needsAction && !empty($q->note)): ?>
-                                                    <div class="alert alert-danger py-2 mb-2 small">
-                                                        <strong><i class="bi bi-pencil-square me-1"></i>Catatan Revisi Auditor:</strong>
-                                                        <p class="mb-0 mt-1"><?= nl2br(esc($q->note)) ?></p>
+                                                <!-- ✅ KOTAK INFO PERLU REVISI (BARU) -->
+                                                <?php if ($showRevisiBadge): ?>
+                                                    <div class="alert alert-warning border-warning py-2 mb-2 small">
+                                                        <strong class="d-block mb-1">
+                                                            <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>
+                                                            <span class="text-danger">⚠️ Perlu Revisi</span>
+                                                        </strong>
+                                                        <?php if (!empty($q->note)): ?>
+                                                            <p class="mb-0">
+                                                                <strong>Catatan Auditor:</strong> <?= nl2br(esc($q->note)) ?>
+                                                            </p>
+                                                        <?php else: ?>
+                                                            <p class="mb-0 text-muted fst-italic">
+                                                                Auditor menandai jawaban ini perlu diperbaiki. Silakan klik "Lanjutkan Penilaian/Revisi" untuk melihat detail.
+                                                            </p>
+                                                        <?php endif; ?>
                                                     </div>
                                                 <?php elseif (!empty($q->note)): ?>
-                                                    <small class="text-muted fst-italic"><i class="bi bi-chat-left-text me-1"></i>Catatan: <?= esc($q->note) ?></small>
+                                                    <!-- Catatan Umum Auditor (jika tidak perlu revisi) -->
+                                                    <small class="text-muted fst-italic">
+                                                        <i class="bi bi-chat-left-text me-1"></i>Catatan: <?= esc($q->note) ?>
+                                                    </small>
                                                 <?php endif; ?>
                                             </div>
 
@@ -535,13 +553,38 @@
                     </div>
 
                     <!-- 3. Tombol Aksi -->
-                    <div class="card-footer bg-white p-4 text-center border-0">
-                        <a href="/dashboard" class="btn btn-outline-secondary px-4">
-                            <i class="bi bi-arrow-left me-1"></i> Kembali ke Dashboard
+                    <?php
+                    // Cek apakah deadline sudah lewat
+                    $auditDeadline = strtotime($audit->deadline . ' 23:59:59');
+                    $isPastDeadline = (time() > $auditDeadline);
+                    ?>
+
+                    <div class="text-center mt-4 mb-5">
+                        <a href="<?= site_url('dashboard') ?>" class="btn btn-outline-secondary btn-lg px-4 me-2">
+                            <i class="bi bi-arrow-left me-2"></i>Kembali ke Dashboard
                         </a>
-                        <a href="/audit/nilai/<?= $audit->id ?>" class="btn btn-warning text-dark px-4 ms-2 fw-bold">
-                            <i class="bi bi-pencil me-1"></i> Lanjutkan Penilaian / Revisi
-                        </a>
+
+                        <?php if ($audit->status === 'menunggu_revisi' && $isPastDeadline): ?>
+                            <!-- ✅ DEADLINE REVISI: Tombol Finalisasi -->
+                            <a href="<?= site_url('audit/nilai/' . $audit->id) ?>" class="btn btn-danger btn-lg px-4">
+                                <i class="bi bi-exclamation-triangle me-2"></i>Finalisasi Audit & Buat Temuan
+                            </a>
+                        <?php elseif ($audit->status === 'menunggu_revisi'): ?>
+                            <!-- Revisi normal -->
+                            <a href="<?= site_url('audit/nilai/' . $audit->id) ?>" class="btn btn-warning btn-lg px-4">
+                                <i class="bi bi-pencil-square me-2"></i>Lanjutkan Penilaian / Revisi
+                            </a>
+                        <?php elseif ($audit->status === 'menunggu_penilaian'): ?>
+                            <!-- Penilaian awal -->
+                            <a href="<?= site_url('audit/nilai/' . $audit->id) ?>" class="btn btn-primary btn-lg px-4">
+                                <i class="bi bi-pencil-square me-2"></i>Mulai Penilaian
+                            </a>
+                        <?php elseif ($audit->status === 'menunggu_finalisasi'): ?>
+                            <!-- Finalisasi -->
+                            <a href="<?= site_url('audit/nilai/' . $audit->id) ?>" class="btn btn-primary btn-lg px-4">
+                                <i class="bi bi-check-circle me-2"></i>Submit Finalisasi
+                            </a>
+                        <?php endif; ?>
                     </div>
 
                 <?php elseif ($audit->status === 'menunggu_finalisasi'): ?>
@@ -585,7 +628,7 @@
                                         <div class="d-flex justify-content-between align-items-start gap-3">
                                             <div class="flex-grow-1 text-start">
                                                 <div class="mb-2">
-                                                    <span class="badge bg-primary me-2"><?= $no ?></span>
+                                                    <span class="badge bg-primary me-2"><?= $nomorSoalMap[$q->id] ?? '—' ?></span>
                                                     <code class="badge bg-secondary"><?= esc($q->clause_code) ?></code>
 
                                                     <!-- Tetap tampilkan jika ada request improve yang masuk -->
@@ -752,7 +795,7 @@
                                         <div class="list-group-item p-4 finding-item">
                                             <div class="d-flex justify-content-between align-items-start mb-3">
                                                 <div class="text-start">
-                                                    <span class="badge bg-primary me-2"><?= $no ?></span>
+                                                    <span class="badge bg-primary me-2"><?= $nomorSoalMap[$f->question_id] ?? '—' ?></span>
                                                     <span class="badge bg-secondary me-2"><?= esc($f->clause_code ?? 'Umum') ?></span>
                                                     <span class="badge <?= $riskBadge ?> rounded-pill"><?= esc($f->tingkat_risiko) ?></span>
                                                 </div>

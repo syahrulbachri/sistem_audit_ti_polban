@@ -25,8 +25,9 @@ class DashboardAuditorController extends BaseController
 
         $audits = $db->table('audits')
             ->select('audits.*, 
-                           auditee.fullname as auditee_name, 
-                           auditor.fullname as auditor_name')
+             auditee.fullname as auditee_name, 
+             auditor.fullname as auditor_name,
+             (SELECT COUNT(*) FROM audit_question_assignments WHERE audit_id = audits.id AND is_improve_request = 1) as improve_count')
             ->join('users as auditee', 'auditee.id = audits.auditee_id', 'left')
             ->join('users as auditor', 'auditor.id = audits.created_by_auditor', 'left')
             ->where('audits.created_by_auditor', $auditorId)
@@ -124,12 +125,29 @@ class DashboardAuditorController extends BaseController
             }
         } else {
             $assignedQuestions = $db->table('audit_question_assignments as aqa')
-                ->select('aq.id, aq.clause_code, aq.question_text, aq.is_standard, aqa.score, aqa.note, aqa.answer, aqa.needs_revision, aqa.is_improve_request') // <-- TAMBAHKAN 2 KOLOM INI
+                ->select('aq.id, aq.clause_code, aq.question_text, aq.is_standard, 
+                         aqa.score, aqa.note, aqa.answer, aqa.needs_revision, 
+                         aqa.is_improve_request, aqa.auditee_revisi_sent_at,
+                         aqa.improve_request_sent_at')
                 ->join('audit_questions as aq', 'aq.id = aqa.question_id')
                 ->where('aqa.audit_id', $id)
                 ->orderBy('aq.clause_code', 'ASC')
                 ->get()
                 ->getResult();
+
+            //  Saat deadline lewat + menunggu_revisi, hapus badge revisi untuk soal yang SUDAH acted
+            if ($audit->status === 'menunggu_revisi' && time() > strtotime($audit->deadline . ' 23:59:59')) {
+                foreach ($assignedQuestions as $q) {
+                    // Cek apakah auditee PERNAH bertindak (via revisi ATAU improve)
+                    $auditeeHasActed = !empty($q->auditee_revisi_sent_at)
+                        || !empty($q->improve_request_sent_at)
+                        || !empty($q->is_improve_request);
+
+                    if ($q->needs_revision == 1 && $auditeeHasActed) {
+                        $q->needs_revision = 0; // Badge revisi hilang
+                    }
+                }
+            }
 
             $findings = $db->table('temuans')
                 ->select('temuans.*, aq.clause_code')
@@ -138,6 +156,11 @@ class DashboardAuditorController extends BaseController
                 ->orderBy('temuans.tingkat_risiko', 'DESC')
                 ->get()
                 ->getResult();
+        }
+
+        $nomorSoalMap = [];
+        foreach ($assignedQuestions as $idx => $aq) {
+            $nomorSoalMap[$aq->id] = $idx + 1;
         }
 
         $fw = $db->table('frameworks')->where('nama', $audit->framework)->get()->getRow();
@@ -153,6 +176,7 @@ class DashboardAuditorController extends BaseController
             'lockedQuestions' => $lockedQuestions,
             'isLocked' => $isLocked,
             'assignedQuestions' => $assignedQuestions,
+            'nomorSoalMap' => $nomorSoalMap,
             'assignedIds' => $assignedIds,
             'selectedCount' => $selectedCount,
             'findings' => $findings,
@@ -327,62 +351,110 @@ class DashboardAuditorController extends BaseController
 
         $items = $db->table('audit_question_assignments as aqa')
             ->select('aqa.id as assignment_id, 
-                          aqa.answer, 
-                          aqa.score, 
-                          aqa.note, 
-                          aqa.evidence_file, 
-                          aqa.evidence_filename, 
-                          aqa.evidence_uploaded_at,
-                          aq.id as question_id, 
-                          aq.question_text, 
-                          aq.clause_code, 
-                          aq.framework')
+              aqa.answer, 
+              aqa.score, 
+              aqa.note, 
+              aqa.evidence_file, 
+              aqa.evidence_filename, 
+              aqa.evidence_uploaded_at,
+              aqa.needs_revision, 
+              aqa.is_improve_request,
+               aqa.auditee_revisi_sent_at,
+              aqa.improve_request_sent_at,
+              aqa.revisi_deskripsi, 
+              aqa.revisi_rekomendasi,
+              aq.id as question_id, 
+              aq.question_text, 
+              aq.clause_code, 
+              aq.framework')
             ->join('audit_questions as aq', 'aq.id = aqa.question_id')
             ->where('aqa.audit_id', $id)
             ->orderBy('aq.clause_code', 'ASC')
             ->get()->getResult();
 
-        foreach ($items as &$item) {
-            if ($item->score !== null) {
-                $item->score = (float) $item->score;
+        // ==========================================
+        // DETEKSI MODE
+        // ==========================================
+        $isRevisionMode = ($audit->status === 'menunggu_revisi');
+        $isFinalizationMode = ($audit->status === 'menunggu_finalisasi');
+        $isDeadlineRevisionMode = false;
+
+        // Cek deadline
+        $auditDeadline = strtotime($audit->deadline . ' 23:59:59'); // Deadline sampai akhir hari
+        $isPastDeadline = (time() > $auditDeadline);
+
+        // SIMPAN NOMOR ASLI SEBELUM DIFILTER
+        $nomorGlobal = [];
+        foreach ($items as $idx => $item) {
+            $nomorGlobal[$item->assignment_id] = $idx + 1;
+        }
+
+        if ($isRevisionMode) {
+            if ($isPastDeadline) {
+                // ✅ MODE DEADLINE REVISI: HANYA soal yang BELUM direvisi auditee
+                $isDeadlineRevisionMode = true;
+                $items = array_values(array_filter($items, function ($item) {
+                    // Cek apakah auditee PERNAH bertindak (via revisi ATAU improve)
+                    $auditeeHasActed = !empty($item->auditee_revisi_sent_at)
+                        || !empty($item->improve_request_sent_at)
+                        || !empty($item->is_improve_request);
+
+                    // Tampilkan HANYA jika: perlu revisi DAN auditee belum bertindak
+                    return ($item->needs_revision == 1) && !$auditeeHasActed;
+                }));
+            } else {
+                // Mode revisi normal: perlu direvisi ATAU ada improve request
+                $items = array_values(array_filter($items, function ($item) {
+                    return ($item->needs_revision == 1) || !empty($item->is_improve_request);
+                }));
             }
         }
 
-        $existingFindings = $db->table('temuans')
-            ->where('audit_id', $id)
-            ->get()
-            ->getResult();
+        // TEMPELKAN NOMOR ASLI
+        foreach ($items as $item) {
+            $item->nomor_asli = $nomorGlobal[$item->assignment_id] ?? 0;
+        }
 
+        // Ambil framework options, existing findings, dll (kode lama tetap)
+        $existingFindings = $db->table('temuans')->where('audit_id', $id)->get()->getResult();
         $findingQuestionIds = [];
         foreach ($existingFindings as $f) {
-            if ($f->question_id) {
-                $findingQuestionIds[$f->question_id] = $f;
-            }
+            if ($f->question_id) $findingQuestionIds[$f->question_id] = $f;
         }
 
         $frameworkOptions = $db->table('framework_options')
             ->select('score_value, label, description')
             ->where('framework_id', function ($subQuery) use ($db, $audit) {
-                $subQuery->select('id')
-                    ->from('frameworks')
-                    ->where('nama', $audit->framework);
+                $subQuery->select('id')->from('frameworks')->where('nama', $audit->framework);
             })
-            ->orderBy('sort_order', 'ASC')
-            ->get()
-            ->getResult();
+            ->orderBy('sort_order', 'ASC')->get()->getResult();
 
         $optionsArray = [];
         foreach ($frameworkOptions as $opt) {
             $optionsArray[$opt->score_value] = $opt;
         }
 
+        // Cek ada improve request?
+        $hasImproveRequest = false;
+        foreach ($items as $it) {
+            if (!empty($it->is_improve_request)) {
+                $hasImproveRequest = true;
+                break;
+            }
+        }
+
         return view('auditor/penilaian', [
-            'title' => 'Penilaian Audit - Sistem Audit IT POLBAN',
-            'page_title' => 'Input Nilai',
-            'audit' => $audit,
-            'items' => $items,
-            'findingQuestionIds' => $findingQuestionIds,
-            'frameworkOptions' => $optionsArray
+            'title'                  => $isDeadlineRevisionMode ? 'Finalisasi Audit & Buat Temuan' : ($isRevisionMode ? 'Penilaian Perbaikan - Sistem Audit IT POLBAN' : 'Penilaian Audit - Sistem Audit IT POLBAN'),
+            'page_title'             => $isDeadlineRevisionMode ? 'Finalisasi Audit & Buat Temuan' : ($isRevisionMode ? 'Input Nilai Perbaikan / Revisi' : 'Input Nilai'),
+            'audit'                  => $audit,
+            'items'                  => $items,
+            'findingQuestionIds'     => $findingQuestionIds,
+            'frameworkOptions'       => $optionsArray,
+            'isRevisionMode'         => $isRevisionMode,
+            'isDeadlineRevisionMode' => $isDeadlineRevisionMode,
+            'isFinalizationMode'     => $isFinalizationMode,
+            'hasImproveRequest'      => $hasImproveRequest,
+            'isPastDeadline'         => $isPastDeadline,
         ]);
     }
 
@@ -402,16 +474,17 @@ class DashboardAuditorController extends BaseController
 
         $auditTitle = $audit->title;
         $submitAction = $this->request->getPost('submit_action'); // 'draft' atau 'final'
-        $isPastDeadline = (date('Y-m-d') >= $audit->deadline);
+        $isPastDeadline = (date('Y-m-d') > $audit->deadline);
 
         $scores   = $this->request->getPost('scores') ?? [];
         $notes    = $this->request->getPost('notes') ?? [];
         $findings = $this->request->getPost('findings') ?? [];
 
         // ==========================================
-        // 1. VALIDASI: Cek jawaban auditee jika Final
+        // 1. VALIDASI: Cek jawaban auditee + semua soal dinilai (jika Final)
         // ==========================================
         if ($submitAction === 'final') {
+            // 1a. Cek jawaban auditee (WAJIB cek DB, karena ini diisi auditee)
             $unansweredQuestions = $db->table('audit_question_assignments')
                 ->where('audit_id', $id)
                 ->groupStart()
@@ -424,54 +497,99 @@ class DashboardAuditorController extends BaseController
                 return redirect()->back()->with('error', "⚠️ Tidak dapat finalisasi! Masih ada <strong>{$unansweredQuestions}</strong> pertanyaan yang belum dijawab oleh auditee.");
             }
 
-            $totalAssigned = $db->table('audit_question_assignments')->where('audit_id', $id)->countAllResults();
-            $totalScored = count(array_filter($scores, function ($s) {
-                return $s !== '' && $s !== null;
-            }));
+            // 1b. Cek semua soal dinilai → GABUNGAN form + DB (FIX BUG PENILAIAN AWAL)
+            $allAssignments = $db->table('audit_question_assignments')
+                ->select('id, score')
+                ->where('audit_id', $id)
+                ->get()->getResult();
 
-            if ($totalScored < $totalAssigned) {
-                return redirect()->back()->with('error', "Anda belum menilai semua soal! ($totalScored dari $totalAssigned soal terisi).");
+            $unscored = 0;
+            foreach ($allAssignments as $asgn) {
+                // Apakah soal ini dinilai lewat form SEKARANG?
+                $inForm = isset($scores[$asgn->id])
+                    && $scores[$asgn->id] !== ''
+                    && is_numeric($scores[$asgn->id]);
+                // Apakah soal ini sudah punya score dari penilaian sebelumnya?
+                $hasScoreInDb = ($asgn->score !== null);
+
+                if (!$inForm && !$hasScoreInDb) {
+                    $unscored++;
+                }
+            }
+
+            if ($unscored > 0) {
+                return redirect()->back()->with('error', "Masih ada <strong>{$unscored}</strong> soal yang belum dinilai.");
             }
         }
 
         // ==========================================
-        // 2. PROSES PENILAIAN & REVISI/TEMUAN
+        // 2. PROSES PENILAIAN & REVISI/TEMUAN (LOGIKA FIX)
         // ==========================================
+
+        // Ambil info framework untuk tahu nilai maksimal
+        $fwInfo = $db->table('frameworks')->where('nama', $audit->framework)->get()->getRow();
+        $maxScore = $fwInfo ? (int) $fwInfo->max_score : 1;
+
         $needsRevisionCount = 0;
         $temuanCreatedCount = 0;
 
         foreach ($scores as $assignmentId => $score) {
             if ($score !== '' && is_numeric($score)) {
-                // Cek apakah auditor mengisi form (baik form revisi sederhana atau form temuan lengkap)
+                $assignment = $db->table('audit_question_assignments')
+                    ->where('id', $assignmentId)
+                    ->get()->getRow();
+                if (!$assignment) continue;
+
+                // "Sudah bertindak" via jalur REVISI (dorongan sampai sempurna berlaku di sini)
+                $auditeeRevisedViaRevisi = !empty($assignment->auditee_revisi_sent_at);
+                // "Sudah bertindak" via jalur IMPROVE (dianggap selesai setelah ditinjau)
+                $improveWasPending = !empty($assignment->is_improve_request);
+
                 $hasFindingData = isset($findings[$assignmentId]) && !empty(trim($findings[$assignmentId]['deskripsi_temuan'] ?? ''));
+                $findingData = $findings[$assignmentId] ?? [];
 
-                // Data dasar yang selalu diupdate
-                $updateData = [
-                    'score' => (float) $score,
-                    'note'  => $notes[$assignmentId] ?? null,
-                    'needs_revision' => $hasFindingData ? 1 : 0, // 1 jika ada catatan revisi/temuan, 0 jika tidak
-                    'is_improve_request' => 0 // Reset flag improve request karena auditor sudah menilai ulang
-                ];
+                // ==========================================
+                // LOGIKA NEEDS_REVISION (FINAL - UNIVERSAL)
+                // Aturan: Nilai sempurna = OTOMATIS selesai
+                // ==========================================
 
-                $db->table('audit_question_assignments')->where('id', $assignmentId)->update($updateData);
+                // ATURAN 1 (UNIVERSAL): Nilai sempurna = selalu selesai
+                if ((float) $score >= $maxScore) {
+                    $newNeedsRevision = 0;
+                }
+                // ATURAN 2: Auditor isi form revisi baru
+                elseif ($hasFindingData) {
+                    $newNeedsRevision = 1;
+                }
+                // ATURAN 3: Auditee sudah bertindak via REVISI, nilai belum sempurna
+                elseif ($auditeeRevisedViaRevisi) {
+                    $newNeedsRevision = 1;
+                }
+                // ATURAN 4: Auditee ajukan IMPROVE, auditor sudah tinjau
+                elseif ($improveWasPending) {
+                    $newNeedsRevision = 0;
+                }
+                // ATURAN 5 (DEFAULT): Pertahankan nilai lama
+                else {
+                    $newNeedsRevision = (int) $assignment->needs_revision;
+                }
+                // ELSE: Tidak ada aksi baru → PERTAHANKAN nilai lama (tidak diubah!)
 
-                if ($hasFindingData) {
-                    $needsRevisionCount++;
-                    $findingData = $findings[$assignmentId];
-
-                    // LOGIKA PENTING: Hanya buat/update Temuan jika DEADLINE SUDAH HABIS
-                    if ($isPastDeadline) {
+                // Deadline habis
+                if ($isPastDeadline) {
+                    if ($assignment->needs_revision == 1 && !$auditeeRevisedViaRevisi) {
+                        // ✅ Soal belum direvisi auditee → JADI TEMUAN RESMI
                         $existingTemuan = $db->table('temuans')
                             ->where('audit_id', $id)
-                            ->where('question_id', $findingData['question_id'])
+                            ->where('question_id', $assignment->question_id)
                             ->get()->getRow();
 
                         $temuanData = [
                             'audit_id'         => $id,
-                            'question_id'      => $findingData['question_id'],
-                            'deskripsi_temuan' => $findingData['deskripsi_temuan'],
-                            'tingkat_risiko'   => $findingData['tingkat_risiko'] ?? 'Sedang',
-                            'rekomendasi'      => $findingData['rekomendasi'] ?? null,
+                            'question_id'      => $assignment->question_id,
+                            'deskripsi_temuan' => $assignment->revisi_deskripsi ?? 'Auditee tidak melakukan revisi sesuai catatan auditor.',
+                            'tingkat_risiko'   => $hasFindingData ? ($findingData['tingkat_risiko'] ?? 'Sedang') : 'Sedang',
+                            'rekomendasi'      => $assignment->revisi_rekomendasi ?? 'Segera lakukan perbaikan.',
                             'status'           => 'Open'
                         ];
 
@@ -481,7 +599,33 @@ class DashboardAuditorController extends BaseController
                             $db->table('temuans')->insert($temuanData);
                             $temuanCreatedCount++;
                         }
+                        $newNeedsRevision = 1; // tetap 1 karena jadi temuan
+                    } elseif ($auditeeRevisedViaRevisi) {
+                        // ✅ Soal sudah direvisi auditee → AMAN, kunci nilai
+                        $newNeedsRevision = 0;
                     }
+                    // else: tidak perlu revisi → biarkan $newNeedsRevision dari logika atas
+                }
+
+                $updateData = [
+                    'score'              => (float) $score,
+                    'note'               => $notes[$assignmentId] ?? null,
+                    'needs_revision'     => $newNeedsRevision,
+                    'is_improve_request' => 0, // improve selalu dianggap sudah ditinjau saat simpan
+                    'revisi_deskripsi'   => $hasFindingData ? $findingData['deskripsi_temuan'] : ($assignment->revisi_deskripsi ?? null),
+                    'revisi_rekomendasi' => $hasFindingData ? ($findingData['rekomendasi'] ?? null) : ($assignment->revisi_rekomendasi ?? null),
+                ];
+
+                // Item sudah aman → bersihkan catatan revisi & timestamp revisi
+                if ($newNeedsRevision == 0) {
+                    $updateData['revisi_deskripsi']   = null;
+                    $updateData['revisi_rekomendasi'] = null;
+                }
+
+                $db->table('audit_question_assignments')->where('id', $assignmentId)->update($updateData);
+
+                if ($newNeedsRevision == 1 && !$isPastDeadline) {
+                    $needsRevisionCount++;
                 }
             }
         }
@@ -512,25 +656,42 @@ class DashboardAuditorController extends BaseController
         }
 
         // ==========================================
-        // 4. TENTUKAN STATUS AUDIT BARU
+        // 4. TENTUKAN STATUS AUDIT BARU (FIX)
         // ==========================================
-        $newStatus = $audit->status; // Default tetap status lama
+        $newStatus = $audit->status;
 
         if ($submitAction === 'final' && $isPastDeadline) {
-            // Deadline habis + Auditor klik Finalisasi = SELESAI
             $newStatus = 'selesai';
         } elseif (!$isPastDeadline) {
-            // Belum deadline: Tentukan berdasarkan ada/tidaknya revisi
-            if ($needsRevisionCount > 0) {
-                $newStatus = 'menunggu_revisi';
-            } else {
-                $newStatus = 'menunggu_finalisasi';
-            }
+            // ✅ HITUNG LANGSUNG DARI DATABASE (bukan dari loop)
+            $totalActiveRevisions = $db->table('audit_question_assignments')
+                ->where('audit_id', $id)
+                ->where('needs_revision', 1)
+                ->countAllResults();
+
+            $newStatus = ($totalActiveRevisions > 0) ? 'menunggu_revisi' : 'menunggu_finalisasi';
         }
 
         // ==========================================
         // 5. UPDATE DATABASE & LOG ACTIVITY
         // ==========================================
+        // ✅ Saat finalisasi, bersihkan needs_revision untuk soal yang SUDAH acted
+        //    (auditee pernah kirim revisi/improve) → nilainya dikunci, bukan temuan.
+        if ($submitAction === 'final' && $isPastDeadline) {
+            $db->table('audit_question_assignments')
+                ->where('audit_id', $id)
+                ->where('needs_revision', 1)
+                ->groupStart()
+                ->where('auditee_revisi_sent_at IS NOT NULL')
+                ->orWhere('improve_request_sent_at IS NOT NULL')
+                ->groupEnd()
+                ->update([
+                    'needs_revision'     => 0,
+                    'revisi_deskripsi'   => null,
+                    'revisi_rekomendasi' => null,
+                ]);
+        }
+
         $db->table('audits')->where('id', $id)->update([
             'status'      => $newStatus,
             'final_score' => $currentScore,
@@ -577,19 +738,11 @@ class DashboardAuditorController extends BaseController
             ->where('id', $assignmentId)
             ->get()->getRow();
 
-        if ($assignment && !empty($assignment->evidence_filename)) {
-            $decoded = json_decode($assignment->evidence_filename, true);
-
-            if (is_array($decoded)) {
-                foreach ($decoded as $f) {
-                    if (strcasecmp(trim($f), $requestedFile) === 0) {
-                        $fileName = $f;
-                        break;
-                    }
-                }
-            } else {
-                if (strcasecmp(trim($assignment->evidence_filename), $requestedFile) === 0) {
-                    $fileName = $assignment->evidence_filename;
+        if ($assignment) {
+            foreach (parse_evidence($assignment->evidence_filename) as $f) {
+                if (strcasecmp(trim($f), $requestedFile) === 0) {
+                    $fileName = $f;
+                    break;
                 }
             }
         }
@@ -602,18 +755,10 @@ class DashboardAuditorController extends BaseController
                 ->get()->getResult();
 
             foreach ($allAssignments as $asgn) {
-                $decoded = json_decode($asgn->evidence_filename, true);
-                if (is_array($decoded)) {
-                    foreach ($decoded as $f) {
-                        if (strcasecmp(trim($f), $requestedFile) === 0) {
-                            $fileName = $f;
-                            break 2;
-                        }
-                    }
-                } else {
-                    if (strcasecmp(trim($asgn->evidence_filename), $requestedFile) === 0) {
-                        $fileName = $asgn->evidence_filename;
-                        break;
+                foreach (parse_evidence($asgn->evidence_filename) as $f) {
+                    if (strcasecmp(trim($f), $requestedFile) === 0) {
+                        $fileName = $f;
+                        break 2;
                     }
                 }
             }

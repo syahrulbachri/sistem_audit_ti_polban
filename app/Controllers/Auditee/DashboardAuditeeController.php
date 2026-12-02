@@ -11,31 +11,14 @@ class DashboardAuditeeController extends BaseController
         if (!session()->get('logged_in') || session()->get('role') !== 'auditee') {
             return redirect()->to('/')->with('error', 'Akses ditolak.');
         }
+
         $db = \Config\Database::connect();
         $userId = session()->get('id');
-        $today = date('Y-m-d');
-
-        // OTOMATIS CEK & UBAH KE RTL JIKA DEADLINE REVISI LEWAT
-        $rawAudits = $db->table('audits')
-            ->select('id')
-            ->where('auditee_id', $userId)
-            ->get()->getResult();
-
-        $auditIds = array_column($rawAudits, 'id');
-
-        if (!empty($auditIds)) {
-            $db->table('temuans')
-                ->whereIn('audit_id', $auditIds)
-                ->where('status_fase', 'revisi_mandiri')
-                ->where('deadline IS NOT NULL')
-                ->where('deadline <', $today)
-                ->update(['status_fase' => 'rtl_approval']);
-        }
 
         // 1. Tugas aktif
         $audits = $db->table('audits')
             ->select('audits.*, users.fullname as auditor_name, COUNT(aqa.id) as total_questions,
-      SUM(CASE WHEN aqa.answer IS NOT NULL AND aqa.answer != "" THEN 1 ELSE 0 END) as answered_count')
+              SUM(CASE WHEN aqa.answer IS NOT NULL AND aqa.answer != "" THEN 1 ELSE 0 END) as answered_count')
             ->join('users', 'users.id = audits.created_by_auditor', 'left')
             ->join('audit_question_assignments as aqa', 'aqa.audit_id = audits.id', 'left')
             ->where('audits.auditee_id', $userId)
@@ -44,10 +27,11 @@ class DashboardAuditeeController extends BaseController
             ->orderBy('audits.deadline', 'ASC')
             ->get()->getResult();
 
-        // 2. Cari semua temuan aktif milik auditee
+        // 2. Cari semua temuan/revisi aktif milik auditee (✅ MENGGUNAKAN LOGIKA BARU)
         $temuanRows = $db->table('temuans')
-            ->select('temuans.audit_id, temuans.status as t_status, temuans.status_fase, temuans.rtl_description, temuans.revisi_sent_at, audits.title')
+            ->select('temuans.audit_id, temuans.status as t_status, aqa.auditee_revisi_sent_at, audits.title')
             ->join('audits', 'audits.id = temuans.audit_id')
+            ->join('audit_question_assignments as aqa', 'aqa.question_id = temuans.question_id AND aqa.audit_id = temuans.audit_id', 'left')
             ->where('audits.auditee_id', $userId)
             ->get()->getResult();
 
@@ -56,33 +40,21 @@ class DashboardAuditeeController extends BaseController
         $waitingMap = [];
 
         foreach ($temuanRows as $t) {
-            if ($t->status_fase === 'rtl_approval' || $t->t_status === 'Open') {
-                if (!isset($rtlMap[$t->audit_id])) {
-                    $rtlMap[$t->audit_id] = (object) [
-                        'id' => $t->audit_id,
-                        'title' => $t->title,
-                        'belum_rtl' => 0,
-                        'sudah_dikirim' => !empty($t->rtl_description) // Menandai apakah RTL sudah diisi/dikirim
-                    ];
-                }
+            // ✅ LOGIKA BARU: Cek apakah auditee sudah mengirim revisi atau belum
+            $sudahRevisi = !empty($t->auditee_revisi_sent_at);
 
-                // Jika ada salah satu temuan yang belum diisi RTL, tandai audit ini belum lengkap
-                if (empty($t->rtl_description)) {
-                    $rtlMap[$t->audit_id]->belum_rtl++;
-                    $rtlMap[$t->audit_id]->sudah_dikirim = false;
+            if (!$sudahRevisi) {
+                // Belum revisi: Perlu tindakan dari auditee (Revisi Mandiri)
+                if (!isset($revisiMap[$t->audit_id])) {
+                    $revisiMap[$t->audit_id] = (object) ['id' => $t->audit_id, 'title' => $t->title, 'jumlah_revisi' => 0];
                 }
-            } elseif ($t->status_fase === 'revisi_mandiri' || $t->t_status === 'In_Progress') {
-                if (empty($t->revisi_sent_at)) {
-                    if (!isset($revisiMap[$t->audit_id])) {
-                        $revisiMap[$t->audit_id] = (object) ['id' => $t->audit_id, 'title' => $t->title, 'jumlah_revisi' => 0];
-                    }
-                    $revisiMap[$t->audit_id]->jumlah_revisi++;
-                } else {
-                    if (!isset($waitingMap[$t->audit_id])) {
-                        $waitingMap[$t->audit_id] = (object) ['id' => $t->audit_id, 'title' => $t->title, 'jumlah_menunggu' => 0];
-                    }
-                    $waitingMap[$t->audit_id]->jumlah_menunggu++;
+                $revisiMap[$t->audit_id]->jumlah_revisi++;
+            } else {
+                // Sudah revisi: Menunggu penilaian ulang auditor
+                if (!isset($waitingMap[$t->audit_id])) {
+                    $waitingMap[$t->audit_id] = (object) ['id' => $t->audit_id, 'title' => $t->title, 'jumlah_menunggu' => 0];
                 }
+                $waitingMap[$t->audit_id]->jumlah_menunggu++;
             }
         }
 
@@ -96,32 +68,97 @@ class DashboardAuditeeController extends BaseController
         ]);
     }
 
+    // ==========================================
+    // HALAMAN DETAIL AUDIT (VERSIAUDITEE)
+    // Meniru tampilan detail auditor + warna kuning untuk revisi
+    // ==========================================
+    public function detail(int $id)
+    {
+        if (!session()->get('logged_in') || session()->get('role') !== 'auditee') {
+            return redirect()->to('/')->with('error', 'Akses ditolak.');
+        }
+
+        $db = \Config\Database::connect();
+        $userId = session()->get('id');
+
+        // 1. Ambil data audit (milik auditee ini saja)
+        $audit = $db->table('audits')
+            ->select('audits.*, 
+                     periodes.nama_periode, 
+                     auditor.fullname as auditor_name, 
+                     auditee.fullname as auditee_name')
+            ->join('periodes', 'periodes.id = audits.periode_id', 'left')
+            ->join('users as auditor', 'auditor.id = audits.created_by_auditor', 'left')
+            ->join('users as auditee', 'auditee.id = audits.auditee_id', 'left')
+            ->where('audits.id', $id)
+            ->where('audits.auditee_id', $userId)   // ✅ Jaminan kepemilikan
+            ->get()->getRow();
+
+        if (!$audit) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        // 2. Ambil daftar pertanyaan + jawaban + nilai + status revisi/improve
+        $questions = $db->table('audit_question_assignments as aqa')
+            ->select('aqa.id as assignment_id,
+                     aqa.answer,
+                     aqa.score,
+                     aqa.note,
+                     aqa.evidence_filename,
+                     aqa.evidence_uploaded_at,
+                     aqa.needs_revision,
+                     aqa.is_improve_request,
+                     aqa.auditee_revisi_sent_at,
+                     aqa.improve_request_sent_at,
+                     aqa.revisi_deskripsi,
+                     aqa.revisi_rekomendasi,
+                     aq.id as question_id,
+                     aq.question_text,
+                     aq.clause_code,
+                     aq.framework')
+            ->join('audit_questions as aq', 'aq.id = aqa.question_id')
+            ->where('aqa.audit_id', $id)
+            ->orderBy('aq.clause_code', 'ASC')
+            ->get()->getResult();
+
+        // 3. Info framework (untuk deteksi nilai sempurna & format skor)
+        $fw = $db->table('frameworks')->where('nama', $audit->framework)->get()->getRow();
+        $maxScore = $fw ? (int) $fw->max_score : 1;
+        $isBinary = $fw && $fw->scoring_type === 'binary';
+
+        // 4. Hitung progres jawaban
+        $totalQuestions = count($questions);
+        $answeredCount = 0;
+        foreach ($questions as $q) {
+            if (!empty($q->answer)) $answeredCount++;
+        }
+
+        // 5. Cek deadline
+        $deadline = strtotime($audit->deadline);
+        $isPastDeadline = (time() >= $deadline);
+
+        return view('auditee/detail', [
+            'title'          => 'Detail Audit - Sistem Audit IT POLBAN',
+            'page_title'     => 'Detail Audit',
+            'audit'          => $audit,
+            'questions'      => $questions,
+            'maxScore'       => $maxScore,
+            'isBinary'       => $isBinary,
+            'totalQuestions' => $totalQuestions,
+            'answeredCount'  => $answeredCount,
+            'isPastDeadline' => $isPastDeadline,
+        ]);
+    }
+
     // ===== HALAMAN DAFTAR AUDIT =====
     public function daftarAudit()
     {
         if (!session()->get('logged_in') || session()->get('role') !== 'auditee') {
             return redirect()->to('/')->with('error', 'Akses ditolak.');
         }
+
         $db = \Config\Database::connect();
         $userId = session()->get('id');
-        $today = date('Y-m-d');
-
-        $rawAudits = $db->table('audits')
-            ->select('id')
-            ->where('auditee_id', $userId)
-            ->get()->getResult();
-
-        $auditIds = array_column($rawAudits, 'id');
-
-        if (!empty($auditIds)) {
-            $db->table('temuans')
-                ->whereIn('audit_id', $auditIds)
-                ->where('status_fase', 'revisi_mandiri')
-                ->where('deadline IS NOT NULL')
-                ->where('deadline <', $today)
-                ->update(['status_fase' => 'rtl_approval']);
-        }
-
         $search = trim((string) $this->request->getGet('q'));
         $fStatus = $this->request->getGet('status') ?? 'semua';
 
@@ -135,29 +172,30 @@ class DashboardAuditeeController extends BaseController
             ->groupBy('audits.id')
             ->orderBy('audits.deadline', 'ASC');
 
-        if ($search !== '')
-            $query->like('audits.title', $search);
-        if ($fStatus !== 'semua')
-            $query->where('audits.status', $fStatus);
+        if ($search !== '') $query->like('audits.title', $search);
+        if ($fStatus !== 'semua') $query->where('audits.status', $fStatus);
 
         $audits = $query->get()->getResult();
 
         foreach ($audits as $a) {
-            $temuans = $db->table('temuans')->where('audit_id', $a->id)->get()->getResult();
-            $rtl = 0;
+            // ✅ LOGIKA BARU: Hitung berdasarkan auditee_revisi_sent_at
+            $temuans = $db->table('temuans')
+                ->select('temuans.id, aqa.auditee_revisi_sent_at')
+                ->join('audit_question_assignments as aqa', 'aqa.question_id = temuans.question_id AND aqa.audit_id = temuans.audit_id', 'left')
+                ->where('temuans.audit_id', $a->id)
+                ->get()->getResult();
+
             $revisi = 0;
             $menunggu = 0;
+
             foreach ($temuans as $x) {
-                if ($x->status_fase === 'rtl_approval' || $x->status === 'Open')
-                    $rtl++;
-                elseif ($x->status_fase === 'revisi_mandiri' || $x->status === 'In_Progress') {
-                    if (empty($x->revisi_sent_at))
-                        $revisi++;
-                    else
-                        $menunggu++;
+                if (empty($x->auditee_revisi_sent_at)) {
+                    $revisi++; // Belum direvisi
+                } else {
+                    $menunggu++; // Sudah direvisi, menunggu auditor
                 }
             }
-            $a->need_rtl = $rtl;
+
             $a->need_revisi = $revisi;
             $a->waiting = $menunggu;
             $a->progress = ((int) $a->total_questions > 0)
@@ -218,17 +256,15 @@ class DashboardAuditeeController extends BaseController
             ->where('user_id', $userId)
             ->where('role', 'auditee');
 
-        if (!empty($dari))
-            $query = $query->where('DATE(created_at) >=', $dari);
-        if (!empty($sampai))
-            $query = $query->where('DATE(created_at) <=', $sampai);
-        if (!empty($jenis) && $jenis !== 'semua')
-            $query = $query->where('action', $jenis);
+        if (!empty($dari)) $query = $query->where('DATE(created_at) >=', $dari);
+        if (!empty($sampai)) $query = $query->where('DATE(created_at) <=', $sampai);
+        if (!empty($jenis) && $jenis !== 'semua') $query = $query->where('action', $jenis);
 
         $logs = $query->orderBy('created_at', 'DESC')->limit(100)->get()->getResult();
 
+        // Fallback jika fungsi parse_user_agent tidak ada
         foreach ($logs as $log) {
-            $log->browser = parse_user_agent($log->user_agent ?? '');
+            $log->browser = function_exists('parse_user_agent') ? parse_user_agent($log->user_agent ?? '') : 'Unknown';
         }
 
         return view('auditee/log_aktivitas', [

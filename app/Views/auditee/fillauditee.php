@@ -2,8 +2,9 @@
 <?= $this->section('content') ?>
 
 <?php
-// Hitung status kunci langsung di view (aman walau controller tidak mengirim variabel 'locked')
-$locked = in_array($audit->status, ['menunggu_penilaian', 'selesai']);
+// Form utama terkunci jika audit sudah dinilai (kecuali status aktif)
+$locked = in_array($audit->status, ['menunggu_penilaian', 'menunggu_revisi', 'menunggu_finalisasi', 'selesai']);
+$showScore = in_array($audit->status, ['menunggu_revisi', 'menunggu_finalisasi', 'selesai']);
 ?>
 
 <h4 class="fw-bold mb-4" style="color: var(--primary-navy);"><?= $page_title ?? 'Isi Kuesioner' ?></h4>
@@ -97,7 +98,7 @@ $locked = in_array($audit->status, ['menunggu_penilaian', 'selesai']);
                             foreach ($oldFiles as $file):
                                 if (empty($file))
                                     continue;
-                                ?>
+                            ?>
                                 <div class="d-flex align-items-center justify-content-between p-2 bg-light rounded border mb-1">
                                     <div class="d-flex align-items-center gap-2 text-truncate">
                                         <i class="bi bi-file-earmark-text text-primary"></i>
@@ -127,9 +128,101 @@ $locked = in_array($audit->status, ['menunggu_penilaian', 'selesai']);
                             dari satu file sekaligus untuk menambah atau mengganti bukti.</small>
                     <?php endif; ?>
                 </div>
+                <!-- ========================================== -->
+                <!-- FITUR LIHAT NILAI & REQUEST IMPROVE        -->
+                <!-- ========================================== -->
+                <?php if ($showScore):
+                    $isPerfect = ($q->score !== null && (float)$q->score >= $maxScore);
+                    $canRequest = !$isPerfect && ($audit->status !== 'selesai');
+                ?>
+
+                    <hr class="my-4">
+
+                    <!-- Tampilan Nilai -->
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-bold text-primary mb-0"><i class="bi bi-bar-chart-fill me-2"></i>Hasil Penilaian Auditor:</h6>
+                        <span class="badge bg-info text-dark fs-6 px-3 py-2">
+                            Level <?= number_format($q->score ?? 0, 2) ?>
+                        </span>
+                    </div>
+
+                    <!-- Catatan Auditor (Jika ada penolakan sebelumnya) -->
+                    <?php if (!empty($q->note)): ?>
+                        <div class="alert alert-secondary py-2 small mb-3">
+                            <strong><i class="bi bi-chat-left-text me-1"></i>Catatan Auditor Terakhir:</strong>
+                            <p class="mb-0 mt-1"><?= nl2br(esc($q->note)) ?></p>
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- Riwayat Pengajuan Improve -->
+                    <?php if (!empty($q->improve_request_sent_at)): ?>
+                        <div class="alert alert-light border py-2 small mb-3">
+                            <strong><i class="bi bi-clock-history me-1"></i>Status Pengajuan Terakhir:</strong>
+                            <p class="mb-1 mt-1">Diajukan pada: <?= date('d M Y H:i', strtotime($q->improve_request_sent_at)) ?></p>
+                            <?php if ($q->is_improve_request == 1): ?>
+                                <span class="badge bg-warning text-dark">Menunggu Tinjauan Auditor</span>
+                            <?php else: ?>
+                                <span class="badge bg-secondary">Sudah Ditinjau Auditor</span>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- Tombol & Form Ajukan Perbaikan -->
+                    <?php if ($canRequest): ?>
+                        <div class="mt-3">
+                            <?php if ($q->is_improve_request == 1): ?>
+                                <button type="button" class="btn btn-warning btn-sm" disabled>
+                                    <i class="bi bi-hourglass-split me-1"></i> Sedang Diajukan (Menunggu Auditor)
+                                </button>
+                            <?php else: ?>
+                                <button type="button" class="btn btn-outline-primary btn-sm" onclick="toggleImproveForm(<?= $q->id ?>)">
+                                    <i class="bi bi-arrow-up-circle me-1"></i> Ajukan Perbaikan Nilai
+                                </button>
+                            <?php endif; ?>
+
+                            <!-- Form Expand -->
+                            <div id="improve-form-<?= $q->id ?>" class="mt-3 p-3 border rounded bg-light" style="display: none;">
+                                <h6 class="fw-bold mb-3"><i class="bi bi-pencil-square me-1"></i>Form Pengajuan Perbaikan</h6>
+                                <p class="small text-muted mb-3">
+                                    <i class="bi bi-info-circle me-1"></i>
+                                    <strong>Wajib:</strong> Perbaiki teks jawaban DI BAWAH INI <strong>ATAU</strong> unggah bukti baru.
+                                </p>
+
+                                <!-- Textarea Jawaban Baru -->
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold small">Perbarui Jawaban Anda (Opsional jika upload bukti):</label>
+                                    <textarea name="answers[<?= $q->id ?>]" class="form-control form-control-sm" rows="3" placeholder="Tulis jawaban perbaikan di sini..."><?= esc($q->answer ?? '') ?></textarea>
+                                </div>
+
+                                <!-- Upload Bukti Baru -->
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold small">Upload Bukti Tambahan (Opsional jika perbaiki teks):</label>
+                                    <input type="file" name="evidence[<?= $q->id ?>][]" class="form-control form-control-sm" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.zip">
+                                    <small class="text-muted">File akan ditambahkan ke bukti yang sudah ada.</small>
+                                </div>
+
+                                <div class="d-flex gap-2">
+                                    <button type="submit" name="action" value="improve_<?= $q->id ?>" class="btn btn-primary btn-sm">
+                                        <i class="bi bi-send me-1"></i> Kirim Pengajuan
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="toggleImproveForm(<?= $q->id ?>)">Batal</button>
+                                </div>
+                            </div>
+                        </div>
+                    <?php elseif ($isPerfect): ?>
+                        <div class="alert alert-success py-2 small mt-3 mb-0">
+                            <i class="bi bi-trophy-fill me-1"></i> <strong>Nilai Sempurna!</strong> Tidak perlu perbaikan.
+                        </div>
+                    <?php endif; ?>
+
+                <?php endif; ?>
+                <!-- ========================================== -->
+                <!-- AKHIR FITUR LIHAT NILAI & REQUEST IMPROVE  -->
+                <!-- ========================================== -->
             </div>
         </div>
-        <?php $no++; endforeach; ?>
+    <?php $no++;
+    endforeach; ?>
 
     <?php if (!$locked): ?>
         <div class="d-flex gap-2 mb-4">
@@ -160,7 +253,7 @@ $locked = in_array($audit->status, ['menunggu_penilaian', 'selesai']);
 </form>
 
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
+    document.addEventListener('DOMContentLoaded', function() {
         var MAX = 5 * 1024 * 1024; // 5 MB
         var box = document.getElementById('uploadWarning');
         var txt = document.getElementById('uploadWarningText');
@@ -169,14 +262,19 @@ $locked = in_array($audit->status, ['menunggu_penilaian', 'selesai']);
         function showWarning(pesan) {
             txt.textContent = pesan;
             box.classList.remove('d-none');
-            box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            box.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center'
+            });
             clearTimeout(box._timer);
-            box._timer = setTimeout(function () { box.classList.add('d-none'); }, 10000);
+            box._timer = setTimeout(function() {
+                box.classList.add('d-none');
+            }, 10000);
         }
 
         // Cek ukuran file saat dipilih
-        document.querySelectorAll('input[type="file"]').forEach(function (inp) {
-            inp.addEventListener('change', function () {
+        document.querySelectorAll('input[type="file"]').forEach(function(inp) {
+            inp.addEventListener('change', function() {
                 let oversizedFiles = [];
                 for (let i = 0; i < inp.files.length; i++) {
                     let f = inp.files[i];
@@ -188,7 +286,9 @@ $locked = in_array($audit->status, ['menunggu_penilaian', 'selesai']);
 
                 if (oversizedFiles.length > 0) {
                     inp.classList.add('is-invalid');
-                    setTimeout(function () { inp.classList.remove('is-invalid'); }, 5000);
+                    setTimeout(function() {
+                        inp.classList.remove('is-invalid');
+                    }, 5000);
                     showWarning('File berikut melebihi batas maksimal 5 MB: ' + oversizedFiles.join(', ') +
                         '. Silakan kompres atau jadikan ZIP.');
                 }
@@ -196,10 +296,10 @@ $locked = in_array($audit->status, ['menunggu_penilaian', 'selesai']);
         });
 
         // Pengaman saat tombol submit ditekan
-        document.querySelectorAll('form').forEach(function (form) {
-            form.addEventListener('submit', function (e) {
+        document.querySelectorAll('form').forEach(function(form) {
+            form.addEventListener('submit', function(e) {
                 var bad = [];
-                form.querySelectorAll('input[type="file"]').forEach(function (inp) {
+                form.querySelectorAll('input[type="file"]').forEach(function(inp) {
                     for (let i = 0; i < inp.files.length; i++) {
                         let f = inp.files[i];
                         if (f.size > MAX) {
@@ -215,6 +315,22 @@ $locked = in_array($audit->status, ['menunggu_penilaian', 'selesai']);
             });
         });
     });
+
+    // Fungsi Toggle Form Request Improve
+    function toggleImproveForm(assignmentId) {
+        const form = document.getElementById(`improve-form-${assignmentId}`);
+        if (form) {
+            if (form.style.display === 'none') {
+                form.style.display = 'block';
+                form.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center'
+                });
+            } else {
+                form.style.display = 'none';
+            }
+        }
+    }
 </script>
 
 <?= $this->endSection() ?>

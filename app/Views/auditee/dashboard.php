@@ -2,7 +2,6 @@
 <?= $this->section('content') ?>
 
 <style>
-    /* CSS untuk Hover Effect (Menggantikan Inline JS) */
     .audit-card {
         transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
@@ -10,6 +9,32 @@
     .audit-card:hover {
         transform: translateY(-5px);
         box-shadow: 0 10px 20px rgba(0, 0, 0, 0.08) !important;
+    }
+
+    .badge-navy {
+        background-color: var(--primary-navy) !important;
+        color: #ffffff !important;
+    }
+
+    .badge-orange {
+        background-color: #f57e20 !important;
+        /* Oranye Polban */
+        color: #ffffff !important;
+    }
+
+    .badge-purple {
+        background-color: #6f42c1 !important;
+        /* Ungu */
+        color: #ffffff !important;
+    }
+
+    /* Tambahkan ini agar garis kiri (border) juga ikut berwarna */
+    .border-orange {
+        border-color: #f57e20 !important;
+    }
+
+    .border-purple {
+        border-color: #6f42c1 !important;
     }
 </style>
 
@@ -187,42 +212,76 @@ $avgProgress = $totalQ > 0 ? round(($answeredQ / $totalQ) * 100) : 0;
                     $progress = $totalQuestions > 0 ? round(($answeredCount / $totalQuestions) * 100) : 0;
 
                     $deadline = $audit->deadline ?? null;
-                    // Perhitungan hari disamakan menggunakan ceil()
                     $daysLeft = $deadline ? ceil((strtotime($deadline) - time()) / 86400) : 0;
 
                     $isUrgent = $daysLeft <= 3 && $daysLeft > 0;
                     $isOverdue = $daysLeft <= 0 && $deadline !== null;
-                    $isCompleted = $progress == 100 && $totalQuestions > 0;
 
-                    // Tentukan warna border berdasarkan status prioritas
-                    $borderColor = 'var(--primary-navy)';
-                    if ($isOverdue)
-                        $borderColor = '#dc3545';
-                    elseif ($isUrgent)
-                        $borderColor = 'var(--accent-orange)';
-                    elseif ($isCompleted)
-                        $borderColor = '#198754';
+                    // ==========================================
+                    // 1. LOGIKA BADGE & BORDER (MENGGUNAKAN CLASS CUSTOM)
+                    // ==========================================
+                    $badgeClass = match ($audit->status) {
+                        'aktif' => 'badge-navy',
+                        'menunggu_jawaban' => 'bg-info text-dark',
+                        'menunggu_penilaian' => 'bg-warning text-dark',
+                        'menunggu_revisi' => 'badge-orange',       // ✅ PAKAI CLASS CUSTOM ORANYE
+                        'menunggu_finalisasi' => 'badge-purple',   // ✅ PAKAI CLASS CUSTOM UNGU
+                        'selesai' => 'bg-success',
+                        default => 'bg-secondary'
+                    };
 
-                    // Tentukan warna Badge Status Kiri
-                    $statusBadgeClass = 'bg-primary';
+                    $borderClass = match ($audit->status) {
+                        'aktif' => 'border-navy',
+                        'menunggu_jawaban' => 'border-info',
+                        'menunggu_penilaian' => 'border-warning',
+                        'menunggu_revisi' => 'border-orange',      // ✅ GARIS KIRI ORANYE
+                        'menunggu_finalisasi' => 'border-purple',  // ✅ GARIS KIRI UNGU
+                        'selesai' => 'border-success',
+                        default => 'border-secondary'
+                    };
+
+                    // Text status yang rapi (capitalize & replace underscore)
                     $statusText = ucfirst(str_replace('_', ' ', $audit->status ?? 'aktif'));
-                    if ($audit->status === 'menunggu_penilaian') {
-                        $statusBadgeClass = 'bg-warning text-dark';
-                    } elseif ($audit->status === 'selesai' || $isCompleted) {
-                        $statusBadgeClass = 'bg-success';
-                        $statusText = 'Selesai';
+
+                    // ==========================================
+                    // 2. LOGIKA TOMBOL AKSI (DIPERBAIKI)
+                    // ==========================================
+                    $btnText = 'Mulai Mengisi';
+                    $btnIcon = 'pencil-square';
+                    $btnColor = 'var(--primary-navy)';
+                    $btnLink = site_url('auditee/fill/' . $audit->id);
+                    $isDisabled = false;
+
+                    if ($audit->status === 'aktif') {
+                        $btnText = 'Menunggu Konfigurasi Auditor';
+                        $btnIcon = 'hourglass-split';
+                        $btnColor = '#6c757d';
+                        $isDisabled = true;
+                    } elseif ($audit->status === 'menunggu_jawaban') {
+                        $btnText = 'Isi Kuesioner';
+                        $btnIcon = 'pencil-square';
+                        $btnColor = 'var(--primary-navy)';
+                        $btnLink = site_url('auditee/fill/' . $audit->id);
+                    } elseif (in_array($audit->status, ['menunggu_penilaian', 'menunggu_revisi', 'menunggu_finalisasi', 'selesai'])) {
+                        $btnText = 'Lihat Detail & Nilai';
+                        $btnIcon = 'eye';
+                        $btnColor = 'var(--primary-navy)';
+                        $btnLink = site_url('auditee/detail/' . $audit->id); // ✅ ARAH KE HALAMAN BARU
                     }
-                    ?>
+                ?>
+
                     <div class="col-md-6 col-lg-4">
-                        <!-- Gunakan class audit-card untuk hover effect -->
                         <div class="card h-100 border-0 shadow-sm audit-card"
-                            style="border-radius: 12px; border-left: 5px solid <?= $borderColor ?>;">
-                            <div class="card-body p-4">
+                            style="border-radius: 12px;">
+                            <!-- Border kiri dinamis -->
+                            <div class="card-body p-4 <?= $borderClass ?> border-start border-4">
+
                                 <!-- Header dengan Badge Status -->
                                 <div class="d-flex justify-content-between align-items-start mb-3">
-                                    <span class="badge <?= $statusBadgeClass ?> rounded-pill px-3 py-2">
+                                    <span class="badge rounded-pill px-3 py-2 <?= $badgeClass ?>">
                                         <?= $statusText ?>
                                     </span>
+
                                     <?php if ($isOverdue): ?>
                                         <span class="badge bg-danger rounded-pill px-3 py-2">
                                             <i class="bi bi-exclamation-triangle me-1"></i>Terlambat
@@ -230,10 +289,6 @@ $avgProgress = $totalQ > 0 ? round(($answeredQ / $totalQ) * 100) : 0;
                                     <?php elseif ($isUrgent): ?>
                                         <span class="badge bg-warning text-dark rounded-pill px-3 py-2">
                                             <i class="bi bi-clock me-1"></i><?= $daysLeft ?> hari lagi
-                                        </span>
-                                    <?php elseif ($isCompleted): ?>
-                                        <span class="badge bg-success rounded-pill px-3 py-2">
-                                            <i class="bi bi-check-circle me-1"></i>100%
                                         </span>
                                     <?php endif; ?>
                                 </div>
@@ -267,7 +322,7 @@ $avgProgress = $totalQ > 0 ? round(($answeredQ / $totalQ) * 100) : 0;
                                     </div>
                                     <div class="progress" style="height: 10px; border-radius: 5px; background: #e9ecef;">
                                         <div class="progress-bar" role="progressbar"
-                                            style="width: <?= $progress ?>%; background: <?= $isCompleted ? '#198754' : 'var(--primary-navy)' ?>;"
+                                            style="width: <?= $progress ?>%; background: <?= $audit->status === 'selesai' ? '#198754' : 'var(--primary-navy)' ?>;"
                                             aria-valuenow="<?= $progress ?>" aria-valuemin="0" aria-valuemax="100">
                                         </div>
                                     </div>
@@ -275,10 +330,11 @@ $avgProgress = $totalQ > 0 ? round(($answeredQ / $totalQ) * 100) : 0;
                                 </div>
 
                                 <!-- Tombol Aksi -->
-                                <a href="/auditee/fill/<?= $audit->id ?>" class="btn w-100 py-2"
-                                    style="background: <?= $isCompleted ? '#198754' : 'var(--primary-navy)' ?>; color: white; border: none; border-radius: 8px;">
-                                    <i class="bi bi-<?= $isCompleted ? 'eye' : 'pencil-square' ?> me-2"></i>
-                                    <?= $isCompleted ? 'Lihat Jawaban' : ($progress > 0 ? 'Lanjutkan Mengisi' : 'Mulai Mengisi') ?>
+                                <a href="<?= $btnLink ?>"
+                                    class="btn w-100 py-2 <?= $isDisabled ? 'disabled' : '' ?>"
+                                    style="background: <?= $btnColor ?>; color: white; border: none; border-radius: 8px;">
+                                    <i class="bi bi-<?= $btnIcon ?> me-2"></i>
+                                    <?= $btnText ?>
                                 </a>
                             </div>
                         </div>

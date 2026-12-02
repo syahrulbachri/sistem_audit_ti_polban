@@ -93,6 +93,7 @@ $routes->get('/auditee/riwayat', 'Auditee\DashboardAuditeeController::riwayat');
 $routes->get('/auditee/fill/(:num)', 'Auditee\FillAuditeeController::fill/$1');
 $routes->post('/auditee/save-answer/(:num)', 'Auditee\FillAuditeeController::saveAnswer/$1');
 $routes->get('/auditee/log-aktivitas', 'Auditee\DashboardAuditeeController::logAktivitas');
+$routes->get('/auditee/detail/(:num)', 'Auditee\DashboardAuditeeController::detail/$1');
 
 // Rute untuk menampilkan halaman RTL
 $routes->get('/auditee/rtl/(:num)', 'Auditee\RtlAuditeeController::index/$1');
