@@ -30,17 +30,19 @@
                     <select name="scoring_type" id="scoring_type" class="form-select" required onchange="toggleOptionsForm()">
                         <option value="binary" <?= old('scoring_type', $framework->scoring_type) === 'binary' ? 'selected' : '' ?>>Biner (2 Pilihan)</option>
                         <option value="scale" <?= old('scoring_type', $framework->scoring_type) === 'scale' ? 'selected' : '' ?>>Skala (Tingkat Kematangan)</option>
+                        <option value="gabungan" <?= old('scoring_type', $framework->scoring_type) === 'gabungan' ? 'selected' : '' ?>>Gabungan (Biner + Skala)</option> <!-- ✅ BARU -->
                     </select>
+                    <small class="text-muted">Pilih "Gabungan" jika ingin menentukan tipe penilaian per pertanyaan</small>
                 </div>
-                <div class="col-md-3 mb-3">
+                <div class="col-md-3 mb-3" id="start_score_col">
                     <label class="form-label fw-bold">Nilai Awal (Start) <span class="text-danger">*</span></label>
-                    <input type="number" name="start_score" id="start_score" class="form-control" min="0" max="10" 
-                           value="<?= old('start_score', isset($options[0]) ? 0 : 1) ?>" required>
+                    <input type="number" name="start_score" id="start_score" class="form-control" min="0" max="10"
+                        value="<?= old('start_score', isset($options[0]) ? 0 : 1) ?>" required>
                 </div>
-                <div class="col-md-3 mb-3">
+                <div class="col-md-3 mb-3" id="max_score_col">
                     <label class="form-label fw-bold">Nilai Maksimum <span class="text-danger">*</span></label>
-                    <input type="number" name="max_score" id="max_score" class="form-control" min="1" max="10" 
-                           value="<?= old('max_score', $framework->max_score) ?>" required>
+                    <input type="number" name="max_score" id="max_score" class="form-control" min="1" max="10"
+                        value="<?= old('max_score', $framework->max_score) ?>" required>
                 </div>
             </div>
 
@@ -65,68 +67,92 @@
 </div>
 
 <script>
-// Data options dari PHP
-const existingOptions = <?= json_encode($options ?? []) ?>;
+    // Data options dari PHP
+    const existingOptions = <?= json_encode($options ?? []) ?>;
 
-function toggleOptionsForm() {
-    const type = document.getElementById('scoring_type').value;
-    const startInput = document.getElementById('start_score');
-    const maxInput = document.getElementById('max_score');
-    const container = document.getElementById('options-container');
-    
-    if (type === 'binary') {
-        startInput.value = 0;
-        startInput.readOnly = true;
-        startInput.classList.add('bg-light');
-        
-        maxInput.value = 1;
-        maxInput.readOnly = true;
-        maxInput.classList.add('bg-light');
-        
-        container.style.display = 'block';
-        generateOptions(0, 1);
-    } else if (type === 'scale') {
-        startInput.readOnly = false;
-        startInput.classList.remove('bg-light');
-        
-        maxInput.readOnly = false;
-        maxInput.classList.remove('bg-light');
-        
-        container.style.display = 'block';
-        const start = parseInt(startInput.value) || 0;
-        const max = parseInt(maxInput.value) || 5;
-        generateOptions(start, max);
-    } else {
-        container.style.display = 'none';
-    }
-}
+    function toggleOptionsForm() {
+        const type = document.getElementById('scoring_type').value;
+        const startInput = document.getElementById('start_score');
+        const maxInput = document.getElementById('max_score');
+        const container = document.getElementById('options-container');
+        const startCol = document.getElementById('start_score_col');
+        const maxCol = document.getElementById('max_score_col');
 
-function generateOptions(start, max) {
-    const container = document.getElementById('options-list');
-    const type = document.getElementById('scoring_type').value;
-    container.innerHTML = '';
-    
-    // Untuk Biner: urutkan dari 1 ke 0 (nilai 1 di atas)
-    // Untuk Skala: urutkan dari start ke max (normal)
-    let values = [];
-    if (type === 'binary') {
-        values = [1, 0]; // Nilai 1 dulu, baru 0
-    } else {
-        for (let i = start; i <= max; i++) {
-            values.push(i);
+        if (type === 'binary') {
+            // Tampilkan field, lock di 0 dan 1
+            startCol.style.display = 'block';
+            maxCol.style.display = 'block';
+            startInput.required = true;
+            maxInput.required = true;
+
+            startInput.value = 0;
+            startInput.readOnly = true;
+            startInput.classList.add('bg-light');
+
+            maxInput.value = 1;
+            maxInput.readOnly = true;
+            maxInput.classList.add('bg-light');
+
+            container.style.display = 'block';
+            generateOptions(0, 1);
+        } else if (type === 'scale') {
+            // Tampilkan field, bebas isi
+            startCol.style.display = 'block';
+            maxCol.style.display = 'block';
+            startInput.required = true;
+            maxInput.required = true;
+
+            startInput.readOnly = false;
+            startInput.classList.remove('bg-light');
+
+            maxInput.readOnly = false;
+            maxInput.classList.remove('bg-light');
+
+            container.style.display = 'block';
+            const start = parseInt(startInput.value) || 0;
+            const max = parseInt(maxInput.value) || 5;
+            generateOptions(start, max);
+        } else if (type === 'gabungan') {
+            // ✅ HIDE field start & max (karena ditentukan per pertanyaan)
+            startCol.style.display = 'none';
+            maxCol.style.display = 'none';
+            startInput.required = false;
+            maxInput.required = false;
+
+            // HIDE options container juga
+            container.style.display = 'none';
+        } else {
+            // Belum pilih
+            startCol.style.display = 'block';
+            maxCol.style.display = 'block';
+            container.style.display = 'none';
+            startInput.required = false;
+            maxInput.required = false;
         }
     }
-    
-    values.forEach(i => {
-        const opt = existingOptions[i] || {};
-        const div = document.createElement('div');
-        div.className = 'mb-3 p-3 border rounded bg-light';
-        
-        // Untuk biner: tampilkan "Nilai = X"
-        // Untuk skala: tampilkan "Level X"
-        const labelTitle = type === 'binary' ? `Nilai = ${i}` : `Level ${i}`;
-        
-        div.innerHTML = `
+
+    function generateOptions(start, max) {
+        const container = document.getElementById('options-list');
+        const type = document.getElementById('scoring_type').value;
+        container.innerHTML = '';
+
+        let values = [];
+        if (type === 'binary') {
+            values = [1, 0]; // Nilai 1 dulu, baru 0
+        } else {
+            for (let i = start; i <= max; i++) {
+                values.push(i);
+            }
+        }
+
+        values.forEach(i => {
+            const opt = existingOptions[i] || {};
+            const div = document.createElement('div');
+            div.className = 'mb-3 p-3 border rounded bg-light';
+
+            const labelTitle = type === 'binary' ? `Nilai = ${i}` : `Level ${i}`;
+
+            div.innerHTML = `
             <div class="row">
                 <div class="col-md-12 mb-2">
                     <strong class="text-primary">${labelTitle}</strong>
@@ -134,60 +160,58 @@ function generateOptions(start, max) {
                 <div class="col-md-6 mb-2">
                     <label class="form-label small">Label/Keterangan <span class="text-danger">*</span></label>
                     <input type="text" name="options[${i}][label]" class="form-control form-control-sm" 
-                           value="<?= old('options') ? '' : '' ?>" 
                            placeholder="${type === 'binary' ? 'Contoh: Sesuai, Ya, Lulus' : 'Contoh: Incomplete, Performed'}" required>
                 </div>
                 <div class="col-md-6 mb-2">
                     <label class="form-label small">Penjelasan Detail (Opsional)</label>
                     <input type="text" name="options[${i}][description]" class="form-control form-control-sm" 
-                           value="<?= old('options') ? '' : '' ?>"
                            placeholder="Penjelasan lebih detail...">
                 </div>
             </div>
         `;
-        container.appendChild(div);
-    });
-    
-    // Isi nilai existing setelah generate
-    setTimeout(() => {
-        values.forEach(i => {
-            const opt = existingOptions[i] || {};
-            const labelInput = document.querySelector(`input[name="options[${i}][label]"]`);
-            const descInput = document.querySelector(`input[name="options[${i}][description]"]`);
-            
-            if (labelInput && opt.label) labelInput.value = opt.label;
-            if (descInput && opt.description) descInput.value = opt.description;
+            container.appendChild(div);
         });
-    }, 100);
-}
 
-// Event listeners
-document.getElementById('start_score').addEventListener('change', function() {
-    const type = document.getElementById('scoring_type').value;
-    if (type === 'scale') {
-        const start = parseInt(this.value) || 0;
-        const max = parseInt(document.getElementById('max_score').value) || 5;
-        if (start <= max) {
-            generateOptions(start, max);
-        }
+        // Isi nilai existing setelah generate
+        setTimeout(() => {
+            values.forEach(i => {
+                const opt = existingOptions[i] || {};
+                const labelInput = document.querySelector(`input[name="options[${i}][label]"]`);
+                const descInput = document.querySelector(`input[name="options[${i}][description]"]`);
+
+                if (labelInput && opt.label) labelInput.value = opt.label;
+                if (descInput && opt.description) descInput.value = opt.description;
+            });
+        }, 100);
     }
-});
 
-document.getElementById('max_score').addEventListener('change', function() {
-    const type = document.getElementById('scoring_type').value;
-    if (type === 'scale') {
-        const start = parseInt(document.getElementById('start_score').value) || 0;
-        const max = parseInt(this.value) || 5;
-        if (max >= start) {
-            generateOptions(start, max);
+    // Event listeners
+    document.getElementById('start_score').addEventListener('change', function() {
+        const type = document.getElementById('scoring_type').value;
+        if (type === 'scale') {
+            const start = parseInt(this.value) || 0;
+            const max = parseInt(document.getElementById('max_score').value) || 5;
+            if (start <= max) {
+                generateOptions(start, max);
+            }
         }
-    }
-});
+    });
 
-// Initialize
-document.addEventListener('DOMContentLoaded', function() {
-    toggleOptionsForm();
-});
+    document.getElementById('max_score').addEventListener('change', function() {
+        const type = document.getElementById('scoring_type').value;
+        if (type === 'scale') {
+            const start = parseInt(document.getElementById('start_score').value) || 0;
+            const max = parseInt(this.value) || 5;
+            if (max >= start) {
+                generateOptions(start, max);
+            }
+        }
+    });
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', function() {
+        toggleOptionsForm();
+    });
 </script>
 
 <?= $this->endSection() ?>

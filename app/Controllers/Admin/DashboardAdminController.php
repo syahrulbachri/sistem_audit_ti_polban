@@ -77,7 +77,18 @@ class DashboardAdminController extends BaseController
             ->get()
             ->getResult();
 
-         // ===== DATA: Periode yang Siap Diaktifkan (Pengingat) =====
+        // ===== DATA: Audit Baru Selesai (untuk notifikasi admin) =====
+        $auditSelesai = $db->query("
+    SELECT a.*, p.nama_periode
+    FROM audits a
+    LEFT JOIN periodes p ON p.id = a.periode_id
+    WHERE a.status = 'selesai'
+      AND IFNULL(a.updated_at, a.created_at) >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+    ORDER BY IFNULL(a.updated_at, a.created_at) DESC
+    LIMIT 5
+")->getResult();
+
+        // ===== DATA: Periode yang Siap Diaktifkan (Pengingat) =====
         $today = date('Y-m-d');
         $periode_siap_aktif = $db->table('periodes')
             ->where('tanggal_mulai <=', $today)
@@ -95,7 +106,8 @@ class DashboardAdminController extends BaseController
             'periodes_terbaru'  => $periodes_terbaru,
             'audits_terbaru'    => $audits_terbaru,
             'allPeriodes'       => $allPeriodes,
-            'periode_siap_aktif'=> $periode_siap_aktif 
+            'periode_siap_aktif' => $periode_siap_aktif,
+            'auditSelesai'      => $auditSelesai,
         ]);
     }
 

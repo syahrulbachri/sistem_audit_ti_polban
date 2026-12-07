@@ -438,13 +438,34 @@
                     <div class="card border-0 shadow-sm mb-4" style="border-radius: 12px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);">
                         <div class="card-body p-4 text-white text-center">
                             <h6 class="text-uppercase opacity-75 mb-2">Nilai Sementara Audit</h6>
-                            <h1 class="display-4 fw-bold mb-2">
-                                <?php if ($isBinary): ?>
-                                    <?= round($audit->final_score ?? 0) ?>%
-                                <?php else: ?>
-                                    <?= number_format($audit->final_score ?? 0, 2) ?>
-                                <?php endif; ?>
-                            </h1>
+
+                            <?php if ($fwIsCombo): ?>
+                                <!-- ✅ GABUNGAN: Tampilkan 3 skor -->
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-4">
+                                        <h3 class="fw-bold mb-1"><?= number_format($finalScoreBinary ?? 0, 1) ?>%</h3>
+                                        <small class="opacity-75">Kepatuhan (Biner)</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <h3 class="fw-bold mb-1"><?= number_format($finalScoreMaturity ?? 0, 1) ?>%</h3>
+                                        <small class="opacity-75">Kematangan (Skala)</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <h3 class="fw-bold mb-1"><?= number_format($audit->final_score ?? 0, 2) ?></h3>
+                                        <small class="opacity-75">Gabungan (50/50)</small>
+                                    </div>
+                                </div>
+                            <?php else: ?>
+                                <!-- NON-COMBO: Tampilkan 1 skor seperti biasa -->
+                                <h1 class="display-4 fw-bold mb-2">
+                                    <?php if ($isBinary): ?>
+                                        <?= round($audit->final_score ?? 0) ?>%
+                                    <?php else: ?>
+                                        <?= number_format($audit->final_score ?? 0, 2) ?>
+                                    <?php endif; ?>
+                                </h1>
+                            <?php endif; ?>
+
                             <p class="mb-0 opacity-75">
                                 <i class="bi bi-clock-history me-1"></i>
                                 Deadline Revisi: <?= date('d M Y', strtotime($audit->deadline)) ?>
@@ -481,7 +502,9 @@
                                                     <code class="badge bg-secondary"><?= esc($q->clause_code) ?></code>
 
                                                     <?php
-                                                    $isPerfect = ($q->score !== null && (float)$q->score >= $maxScore);
+                                                    // ✅ DINAMIS: cek sempurna berdasarkan score_max per soal
+                                                    $scoreMaxForQuestion = $q->q_score_max ?? $maxScore; // fallback ke maxScore jika NULL
+                                                    $isPerfect = ($q->score !== null && (float)$q->score >= (float)$scoreMaxForQuestion);
                                                     $showRevisiBadge = $needsAction && !$isPerfect && ($q->is_improve_request != 1);
                                                     ?>
                                                     <?php if ($needsAction): ?>
@@ -529,13 +552,31 @@
                                             <!-- Skor -->
                                             <div class="text-end">
                                                 <?php if ($q->score !== null): ?>
-                                                    <?php if ($isBinary): ?>
+                                                    <?php
+                                                    // ✅ DINAMIS: tentukan tipe per soal (bukan per framework)
+                                                    $qIsBinary = false;
+                                                    if ($fwIsCombo && !empty($q->q_scoring_type)) {
+                                                        $qIsBinary = ($q->q_scoring_type === 'biner');
+                                                    } else {
+                                                        $qIsBinary = $isBinary; // fallback ke framework default
+                                                    }
+
+                                                    // ✅ Ambil label custom dari scoring_options
+                                                    $scoreLabel = null;
+                                                    if (!empty($q->scoring_options[$q->score])) {
+                                                        $scoreLabel = $q->scoring_options[$q->score]->label;
+                                                    }
+
+                                                    if ($qIsBinary):
+                                                    ?>
+                                                        <!-- Biner: badge hijau/merah dengan label custom -->
                                                         <span class="badge <?= $q->score == 1 ? 'bg-success' : 'bg-danger' ?> rounded-pill px-3 py-2">
-                                                            <?= $q->score == 1 ? 'Sesuai' : 'Tidak Sesuai' ?>
+                                                            <?= $scoreLabel ?? ($q->score == 1 ? 'Sesuai' : 'Tidak Sesuai') ?>
                                                         </span>
                                                     <?php else: ?>
+                                                        <!-- Skala: badge biru dengan label custom -->
                                                         <span class="badge bg-info text-dark rounded-pill px-3 py-2">
-                                                            Level <?= number_format($q->score, 2) ?>
+                                                            <?= $scoreLabel ?? 'Level ' . number_format($q->score, 2) ?>
                                                         </span>
                                                     <?php endif; ?>
                                                 <?php else: ?>
@@ -596,16 +637,37 @@
                     <div class="card border-0 shadow-sm mb-4" style="border-radius: 12px; background: linear-gradient(135deg, #0dcaf0 0%, #0d6efd 100%);">
                         <div class="card-body p-4 text-white text-center">
                             <h6 class="text-uppercase opacity-75 mb-2">Nilai Sementara Audit</h6>
-                            <h1 class="display-4 fw-bold mb-2">
-                                <?php if ($isBinary): ?>
-                                    <?= round($audit->final_score ?? 0) ?>%
-                                <?php else: ?>
-                                    <?= number_format($audit->final_score ?? 0, 2) ?>
-                                <?php endif; ?>
-                            </h1>
+
+                            <?php if ($fwIsCombo): ?>
+                                <!-- ✅ GABUNGAN: Tampilkan 3 skor -->
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-4">
+                                        <h3 class="fw-bold mb-1"><?= number_format($finalScoreBinary ?? 0, 1) ?>%</h3>
+                                        <small class="opacity-75">Kepatuhan (Biner)</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <h3 class="fw-bold mb-1"><?= number_format($finalScoreMaturity ?? 0, 1) ?>%</h3>
+                                        <small class="opacity-75">Kematangan (Skala)</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <h3 class="fw-bold mb-1"><?= number_format($audit->final_score ?? 0, 2) ?></h3>
+                                        <small class="opacity-75">Gabungan (50/50)</small>
+                                    </div>
+                                </div>
+                            <?php else: ?>
+                                <!-- NON-COMBO: Tampilkan 1 skor seperti biasa -->
+                                <h1 class="display-4 fw-bold mb-2">
+                                    <?php if ($isBinary): ?>
+                                        <?= round($audit->final_score ?? 0) ?>%
+                                    <?php else: ?>
+                                        <?= number_format($audit->final_score ?? 0, 2) ?>
+                                    <?php endif; ?>
+                                </h1>
+                            <?php endif; ?>
+
                             <p class="mb-0 opacity-75">
-                                <i class="bi bi-check-circle me-1"></i>
-                                Semua jawaban telah dinilai. Menunggu deadline (<?= date('d M Y', strtotime($audit->deadline)) ?>) untuk finalisasi.
+                                <i class="bi bi-clock-history me-1"></i>
+                                Deadline Revisi: <?= date('d M Y', strtotime($audit->deadline)) ?>
                             </p>
                         </div>
                     </div>
@@ -652,13 +714,31 @@
                                             <!-- Skor -->
                                             <div class="text-end">
                                                 <?php if ($q->score !== null): ?>
-                                                    <?php if ($isBinary): ?>
+                                                    <?php
+                                                    // ✅ DINAMIS: tentukan tipe per soal (bukan per framework)
+                                                    $qIsBinary = false;
+                                                    if ($fwIsCombo && !empty($q->q_scoring_type)) {
+                                                        $qIsBinary = ($q->q_scoring_type === 'biner');
+                                                    } else {
+                                                        $qIsBinary = $isBinary; // fallback ke framework default
+                                                    }
+
+                                                    // ✅ Ambil label custom dari scoring_options
+                                                    $scoreLabel = null;
+                                                    if (!empty($q->scoring_options[$q->score])) {
+                                                        $scoreLabel = $q->scoring_options[$q->score]->label;
+                                                    }
+
+                                                    if ($qIsBinary):
+                                                    ?>
+                                                        <!-- Biner: badge hijau/merah dengan label custom -->
                                                         <span class="badge <?= $q->score == 1 ? 'bg-success' : 'bg-danger' ?> rounded-pill px-3 py-2">
-                                                            <?= $q->score == 1 ? 'Sesuai' : 'Tidak Sesuai' ?>
+                                                            <?= $scoreLabel ?? ($q->score == 1 ? 'Sesuai' : 'Tidak Sesuai') ?>
                                                         </span>
                                                     <?php else: ?>
+                                                        <!-- Skala: badge biru dengan label custom -->
                                                         <span class="badge bg-info text-dark rounded-pill px-3 py-2">
-                                                            Level <?= number_format($q->score, 2) ?>
+                                                            <?= $scoreLabel ?? 'Level ' . number_format($q->score, 2) ?>
                                                         </span>
                                                     <?php endif; ?>
                                                 <?php else: ?>
@@ -685,6 +765,8 @@
                         </a>
                     </div>
 
+                    <!-- AUDIT SELESAI -->
+
                 <?php elseif ($audit->status === 'selesai'): ?>
                     <!-- (Kode status 'selesai' yang sudah ada biarkan tetap di sini) -->
 
@@ -692,16 +774,39 @@
                     <div class="card border-0 shadow-sm mb-4" style="border-radius: 12px; background: linear-gradient(135deg, var(--primary-navy) 0%, #1e3a8a 100%);">
                         <div class="card-body p-4 text-white text-center">
                             <h6 class="text-uppercase opacity-75 mb-2">Skor Akhir Audit</h6>
-                            <h1 class="display-4 fw-bold mb-2">
-                                <?php if ($isBinary): ?>
-                                    <?= round($audit->final_score ?? 0) ?>%
-                                <?php else: ?>
-                                    <?= number_format($audit->final_score ?? 0, 2) ?>
-                                <?php endif; ?>
-                            </h1>
+
+                            <?php if ($fwIsCombo): ?>
+                                <!-- ✅ GABUNGAN: Tampilkan 3 skor -->
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-4">
+                                        <h3 class="fw-bold mb-1"><?= number_format($finalScoreBinary ?? 0, 1) ?>%</h3>
+                                        <small class="opacity-75">Kepatuhan (Biner)</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <h3 class="fw-bold mb-1"><?= number_format($finalScoreMaturity ?? 0, 1) ?>%</h3>
+                                        <small class="opacity-75">Kematangan (Skala)</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <h3 class="fw-bold mb-1"><?= number_format($audit->final_score ?? 0, 2) ?></h3>
+                                        <small class="opacity-75">Gabungan (50/50)</small>
+                                    </div>
+                                </div>
+                            <?php else: ?>
+                                <!-- NON-COMBO: Tampilkan 1 skor -->
+                                <h1 class="display-4 fw-bold mb-2">
+                                    <?php if ($isBinary): ?>
+                                        <?= round($audit->final_score ?? 0) ?>%
+                                    <?php else: ?>
+                                        <?= number_format($audit->final_score ?? 0, 2) ?>
+                                    <?php endif; ?>
+                                </h1>
+                            <?php endif; ?>
+
                             <p class="mb-0 opacity-75">
                                 <?php if ($isBinary): ?>
                                     Tingkat Kepatuhan (Compliance Rate) - Skala 0-100%
+                                <?php elseif ($fwIsCombo): ?>
+                                    Gabungan: <?= number_format($finalScoreBinary ?? 0, 1) ?>% Kepatuhan + <?= number_format($finalScoreMaturity ?? 0, 1) ?>% Kematangan
                                 <?php else: ?>
                                     Rata-rata Tingkat Kematangan (Maturity Level) - Skala 0-<?= $maxScore ?>
                                 <?php endif; ?>
@@ -742,20 +847,35 @@
                                                 <?php endif; ?>
                                             </div>
                                             <div class="text-end">
-                                                <?php if ($isBinary): ?>
-                                                    <?php if ($q->score == 1): ?>
-                                                        <span class="badge bg-success rounded-pill px-3 py-2">
-                                                            <i class="bi bi-check-circle me-1"></i>Sesuai
+                                                <?php if ($q->score !== null): ?>
+                                                    <?php
+                                                    // ✅ DINAMIS: tentukan tipe per soal (bukan per framework)
+                                                    $qIsBinary = false;
+                                                    if ($fwIsCombo && !empty($q->q_scoring_type)) {
+                                                        $qIsBinary = ($q->q_scoring_type === 'biner');
+                                                    } else {
+                                                        $qIsBinary = $isBinary; // fallback ke framework default
+                                                    }
+
+                                                    // ✅ Ambil label custom dari scoring_options
+                                                    $scoreLabel = null;
+                                                    if (!empty($q->scoring_options[$q->score])) {
+                                                        $scoreLabel = $q->scoring_options[$q->score]->label;
+                                                    }
+
+                                                    if ($qIsBinary):
+                                                    ?>
+                                                        <span class="badge <?= $q->score == 1 ? 'bg-success' : 'bg-danger' ?> rounded-pill px-3 py-2">
+                                                            <i class="bi bi-<?= $q->score == 1 ? 'check-circle' : 'x-circle' ?> me-1"></i>
+                                                            <?= $scoreLabel ?? ($q->score == 1 ? 'Sesuai' : 'Tidak Sesuai') ?>
                                                         </span>
                                                     <?php else: ?>
-                                                        <span class="badge bg-danger rounded-pill px-3 py-2">
-                                                            <i class="bi bi-x-circle me-1"></i>Tidak Sesuai
+                                                        <span class="badge bg-info text-dark rounded-pill px-3 py-2">
+                                                            <?= $scoreLabel ?? 'Level ' . number_format($q->score, 2) ?>
                                                         </span>
                                                     <?php endif; ?>
                                                 <?php else: ?>
-                                                    <span class="badge bg-info text-dark rounded-pill px-3 py-2">
-                                                        Level <?= number_format($q->score ?? 0, 2) ?>
-                                                    </span>
+                                                    <span class="badge bg-secondary rounded-pill px-3 py-2">Belum Dinilai</span>
                                                 <?php endif; ?>
                                             </div>
                                         </div>

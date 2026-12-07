@@ -31,35 +31,96 @@
     .border-purple {
         border-color: #6f42c1 !important;
     }
+
+    .stat-card {
+        border-radius: 12px;
+        padding: 24px;
+        color: white;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
 </style>
 <h4 class="fw-bold mb-4 d-none d-lg-block" style="color: var(--primary-navy);">Dashboard Auditor</h4>
 
-<!-- Statistik Cards -->
-<div class="row g-4 mb-5">
-    <div class="col-xl-3 col-md-6">
-        <div class="card p-4 text-white" style="background: var(--primary-navy); border-radius: 12px;">
-            <div class="fs-2 fw-bold"><?= $stats['aktif'] ?? 0 ?></div>
-            <div class="small opacity-75 mt-2 text-uppercase">Audit Aktif</div>
+<div class="row g-4 mb-4">
+
+    <!-- 1. AKTIF -->
+    <div class="col-lg-4 col-md-6 col-6">
+        <div class="stat-card" style="background: var(--primary-navy);">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="fs-2 fw-bold"><?= $stats['audit_aktif'] ?? 0 ?></div>
+                    <div class="small opacity-75 mt-1 text-uppercase" style="font-size:0.72rem;">Audit Aktif</div>
+                </div>
+                <i class="bi bi-clipboard2-pen fs-1 opacity-50"></i>
+            </div>
         </div>
     </div>
-    <div class="col-xl-3 col-md-6">
-        <div class="card p-4 text-white" style="background: var(--accent-orange); border-radius: 12px;">
-            <div class="fs-2 fw-bold"><?= $stats['menunggu'] ?? 0 ?></div>
-            <div class="small opacity-75 mt-2 text-uppercase">Menunggu Penilaian</div>
+
+    <!-- 2. MENUNGGU PENILAIAN -->
+    <div class="col-lg-4 col-md-6 col-6">
+        <div class="stat-card" style="background: #ffc107;">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="fs-2 fw-bold" style="color:#000;"><?= $stats['menunggu_penilaian'] ?? 0 ?></div>
+                    <div class="small mt-1 text-uppercase" style="color:#000; font-size:0.72rem;">Menunggu Penilaian</div>
+                </div>
+                <i class="bi bi-pencil-square fs-1 opacity-50" style="color:#000;"></i>
+            </div>
         </div>
     </div>
-    <div class="col-xl-3 col-md-6">
-        <div class="card p-4 bg-success text-white" style="border-radius: 12px;">
-            <div class="fs-2 fw-bold"><?= $stats['selesai'] ?? 0 ?></div>
-            <div class="small opacity-75 mt-2 text-uppercase">Selesai</div>
+
+    <!-- 3. MENUNGGU REVISI -->
+    <div class="col-lg-4 col-md-6 col-6">
+        <div class="stat-card" style="background: #f57e20;">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="fs-2 fw-bold"><?= $stats['menunggu_revisi'] ?? 0 ?></div>
+                    <div class="small opacity-75 mt-1 text-uppercase" style="font-size:0.72rem;">Menunggu Revisi</div>
+                </div>
+                <i class="bi bi-arrow-repeat fs-1 opacity-50"></i>
+            </div>
         </div>
     </div>
-    <div class="col-xl-3 col-md-6">
-        <div class="card p-4 bg-light text-dark" style="border-radius: 12px;">
-            <div class="fs-2 fw-bold"><?= $stats['total'] ?? 0 ?></div>
-            <div class="small opacity-75 mt-2 text-uppercase">Total Audit</div>
+
+    <!-- 4. MENUNGGU FINALISASI -->
+    <div class="col-lg-4 col-md-6 col-6">
+        <div class="stat-card" style="background: #6f42c1;">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="fs-2 fw-bold"><?= $stats['menunggu_finalisasi'] ?? 0 ?></div>
+                    <div class="small opacity-75 mt-1 text-uppercase" style="font-size:0.72rem;">Menunggu Finalisasi</div>
+                </div>
+                <i class="bi bi-shield-lock fs-1 opacity-50"></i>
+            </div>
         </div>
     </div>
+
+    <!-- 5. SELESAI -->
+    <div class="col-lg-4 col-md-6 col-6">
+        <div class="stat-card" style="background: #198754;">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="fs-2 fw-bold"><?= $stats['audit_selesai'] ?? 0 ?></div>
+                    <div class="small opacity-75 mt-1 text-uppercase" style="font-size:0.72rem;">Selesai</div>
+                </div>
+                <i class="bi bi-check-circle fs-1 opacity-50"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. TOTAL -->
+    <div class="col-lg-4 col-md-6 col-6">
+        <div class="stat-card" style="background: #6c757d;">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="fs-2 fw-bold"><?= $stats['total_audit'] ?? 0 ?></div>
+                    <div class="small opacity-75 mt-1 text-uppercase" style="font-size:0.72rem;">Total Audit</div>
+                </div>
+                <i class="bi bi-clipboard-data fs-1 opacity-50"></i>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -130,7 +191,7 @@
                         <span class="badge rounded-pill px-3 py-2 mb-3 <?= $badgeClass ?>">
                             <?= $statusText ?>
                         </span>
-                        
+
                         <?php if (!empty($audit->improve_count) && $audit->improve_count > 0): ?>
                             <span class="badge bg-info text-dark rounded-pill px-3 py-2 mb-3 ms-2">
                                 <i class="bi bi-arrow-up-circle me-1"></i>

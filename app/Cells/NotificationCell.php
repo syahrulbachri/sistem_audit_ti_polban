@@ -80,8 +80,7 @@ class NotificationCell
                 ->get()
                 ->getResult();
 
-            // 4. Audit Baru Selesai
-            // Hanya menampilkan audit selesai yang belum dilihat Admin
+            // 4. Audit Baru Selesai (7 hari terakhir)
             $auditSelesai = $db->table('audits a')
                 ->select('a.id, a.title, p.nama_periode, a.updated_at')
                 ->join(
@@ -90,7 +89,7 @@ class NotificationCell
                     'left'
                 )
                 ->where('a.status', 'selesai')
-                ->where('a.admin_viewed_at', null)
+                ->where('a.updated_at >=', date('Y-m-d', strtotime('-7 days')))
                 ->orderBy('a.updated_at', 'DESC')
                 ->limit(5)
                 ->get()
