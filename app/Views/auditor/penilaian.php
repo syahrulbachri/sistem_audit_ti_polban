@@ -127,9 +127,10 @@ foreach ($items as $item) {
 }
 
 // Cek apakah audit sudah melewati deadline
-$deadline = strtotime($audit->deadline);
+// Deadline berlaku sampai akhir hari (23:59:59), jadi baru besok yang dianggap lewat
+$deadline = strtotime($audit->deadline . ' 23:59:59');
 $today = time();
-$isPastDeadline = ($today >= $deadline); // Menggunakan >= agar pas di hari H sudah dianggap lewat
+$isPastDeadline = ($today > $deadline);
 
 // 🔒 MODE FINALISASI: nilai read-only kecuali ada request improve
 $isFinalizationMode = ($audit->status === 'menunggu_finalisasi');
@@ -207,6 +208,19 @@ foreach ($items as $it) {
 <form action="<?= site_url('audit/simpan-nilai/' . $audit->id) ?>" method="post" id="formPenilaian">
     <?= csrf_field() ?>
 
+    <?php if (empty($items) && !empty($isDeadlineRevisionMode)): ?>
+        <div class="alert alert-success border-success shadow-sm mb-4">
+            <h6 class="fw-bold mb-2">
+                <i class="bi bi-check-circle-fill me-2"></i>Semua Revisi Sudah Ditindaklanjuti
+            </h6>
+            <p class="mb-0 small">
+                Tidak ada soal yang perlu dijadikan temuan karena auditee <strong>sudah memperbaiki</strong>
+                semua item yang diminta revisi. Nilai sudah dikunci.
+                Silakan klik tombol <strong>Submit</strong> di bawah untuk menutup audit.
+            </p>
+        </div>
+    <?php endif; ?>
+
     <?php
     $questionNumber = 1;
     foreach ($items as $item):
@@ -234,7 +248,21 @@ foreach ($items as $it) {
             $hasExistingFinding = false;
         }
 
-        if ($audit->framework === 'ISO 27001') {
+        // ✅ DEFINISI $isBinary & $scoringOptions (DIPINDAH DARI BAWAH)
+        $isBinary = false;
+        $scoringOptions = $item->scoring_options ?? ($frameworkOptions ?? []);
+
+        if (!empty($fwIsCombo) && !empty($item->q_scoring_type)) {
+            // Framework gabungan: pakai tipe per question
+            $isBinary = ($item->q_scoring_type === 'biner');
+        } else {
+            // Framework non-combo (ISO/COBIT): pakai default framework
+            $isBinary = (!empty($fwInfo) && $fwInfo->scoring_type === 'binary');
+        }
+
+        // ✅ LOGIKA DINAMIS: tombol revisi/temuan berdasarkan tipe scoring
+        if ($isBinary) {
+            // Biner: tombol muncul kalau nilai 0, disabled kalau 1
             if ($scoreValue === 0) {
                 $showFindingBtn = true;
                 $hasFindingClass = 'has-finding';
@@ -246,7 +274,8 @@ foreach ($items as $it) {
                 $showFindingBtn = false;
                 $btnDisabled = 'disabled';
             }
-        } else if ($audit->framework === 'COBIT 2019') {
+        } else {
+            // Skala: tombol selalu muncul
             $showFindingBtn = true;
             $btnClass = $isPastDeadline ? 'btn-outline-danger' : 'btn-outline-warning';
         }
@@ -264,6 +293,7 @@ foreach ($items as $it) {
         <?php $isUnanswered = empty($item->answer); ?>
         <div class="card question-card <?= $hasFindingClass ?> <?= $improveClass ?> <?= $pendingClass ?> <?= $isUnanswered ? 'border-danger' : '' ?>"
             id="question-<?= $item->assignment_id ?>"
+            data-is-binary="<?= $isBinary ? '1' : '0' ?>"
             style="<?= $isUnanswered ? 'opacity: 0.6;' : '' ?>">
             <div class="card-header bg-white py-3">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -418,25 +448,40 @@ foreach ($items as $it) {
                 <div class="row mb-3">
                     <div class="col-md-8">
                         <?php
-                        $isBinaryFramework = false;
-                        if (!empty($frameworkOptions)) {
-                            $isBinaryFramework = (count($frameworkOptions) === 2);
+                        // ✅ LOGIKA DINAMIS: tentukan tipe per question
+                        // Prioritas: q_scoring_type (dari audit_questions) > framework default
+                        $isBinary = false;
+                        $scoringOptions = $item->scoring_options ?? $frameworkOptions;
+
+                        if ($fwIsCombo && !empty($item->q_scoring_type)) {
+                            // Framework gabungan: pakai tipe per question
+                            $isBinary = ($item->q_scoring_type === 'biner');
+                        } else {
+                            // Framework non-combo (ISO/COBIT): pakai default framework
+                            $isBinary = ($fwInfo && $fwInfo->scoring_type === 'binary');
                         }
                         ?>
 
                         <label class="form-label fw-bold">
-                            <?php if ($isBinaryFramework): ?>
+                            <?php if ($isBinary): ?>
                                 Penilaian <span class="text-danger">*</span>
                             <?php else: ?>
                                 Tingkat Kematangan <span class="text-danger">*</span>
                             <?php endif; ?>
                         </label>
 
-                        <?php if ($isBinaryFramework): ?>
+                        <?php if ($isBinary): ?>
+                            <!-- RADIO BUTTON untuk Biner -->
                             <div class="d-flex gap-2">
                                 <?php
-                                krsort($frameworkOptions);
-                                foreach ($frameworkOptions as $scoreVal => $opt):
+                                // Urutkan: nilai 1 dulu, baru 0
+                                $sortedOptions = $scoringOptions;
+                                krsort($sortedOptions);
+                                foreach ($sortedOptions as $scoreVal => $opt):
+                                    $isChecked = ($scoreValue !== null && $scoreValue == $scoreVal);
+                                    $btnClass = $isChecked
+                                        ? ($scoreVal == 1 ? 'btn-success' : 'btn-danger')
+                                        : ($scoreVal == 1 ? 'btn-outline-success' : 'btn-outline-danger');
                                 ?>
                                     <div class="form-check flex-fill">
                                         <input class="form-check-input score-input"
@@ -444,9 +489,9 @@ foreach ($items as $it) {
                                             name="scores[<?= $item->assignment_id ?>]"
                                             value="<?= $scoreVal ?>"
                                             id="score-<?= $scoreVal ?>-<?= $item->assignment_id ?>"
-                                            <?= ($scoreValue !== null && $scoreValue == $scoreVal) ? 'checked' : '' ?>
+                                            <?= $isChecked ? 'checked' : '' ?>
                                             onchange="handleScoreChange(<?= $item->assignment_id ?>, <?= $scoreVal ?>)">
-                                        <label class="form-check-label w-100 btn <?= ($scoreValue !== null && $scoreValue == $scoreVal) ? ($scoreVal == 1 ? 'btn-success' : 'btn-danger') : ($scoreVal == 1 ? 'btn-outline-success' : 'btn-outline-danger') ?>"
+                                        <label class="form-check-label w-100 btn <?= $btnClass ?>"
                                             for="score-<?= $scoreVal ?>-<?= $item->assignment_id ?>"
                                             style="cursor: pointer;">
                                             <?= $scoreVal == 1 ? '✅' : '' ?> <?= esc($opt->label) ?> (<?= $scoreVal ?>)
@@ -454,21 +499,22 @@ foreach ($items as $it) {
                                     </div>
                                 <?php endforeach; ?>
                             </div>
+
                         <?php else: ?>
+                            <!-- DROPDOWN untuk Skala -->
                             <select name="scores[<?= $item->assignment_id ?>]"
                                 class="form-select score-input"
                                 onchange="handleScoreChange(<?= $item->assignment_id ?>, this.value)">
                                 <option value="">-- Pilih Level --</option>
-                                <?php foreach ($frameworkOptions as $scoreVal => $opt): ?>
+                                <?php foreach ($scoringOptions as $scoreVal => $opt): ?>
                                     <option value="<?= $scoreVal ?>" <?= $scoreValue == $scoreVal ? 'selected' : '' ?>>
-                                        Level <?= $scoreVal ?>: <?= esc($opt->label) ?>
+                                        <?= esc($opt->label) ?> (<?= $scoreVal ?>)
                                         <?php if (!empty($opt->description)): ?> - <?= esc($opt->description) ?><?php endif; ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
 
                             <?php
-                            // Indikator status auditee (informatif, tidak memblokir)
                             $auditeeHasActed = !empty($item->auditee_revisi_sent_at) || !empty($item->improve_request_sent_at);
                             ?>
                             <?php if ($auditeeHasActed): ?>
@@ -795,7 +841,12 @@ foreach ($items as $it) {
             return;
         }
 
-        if (framework === 'ISO 27001') {
+        // ✅ DINAMIS: cek tipe scoring dari data attribute di card
+        const questionCard = card;
+        const isBinaryCard = questionCard.dataset.isBinary === '1';
+
+        if (isBinaryCard) {
+            // Biner: tombol muncul kalau nilai 0, hilang kalau 1
             if (value == 0) {
                 findingBtn.style.display = 'inline-block';
                 findingBtn.disabled = false;
@@ -806,6 +857,7 @@ foreach ($items as $it) {
                 if (card) card.classList.remove('has-finding');
             }
         } else {
+            // Skala: tombol selalu muncul
             findingBtn.style.display = 'inline-block';
             findingBtn.disabled = false;
         }

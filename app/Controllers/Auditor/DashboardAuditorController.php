@@ -18,10 +18,13 @@ class DashboardAuditorController extends BaseController
         $db = \Config\Database::connect();
         $auditorId = session()->get('id');
 
-        $stats['aktif'] = $db->table('audits')->where('status', 'aktif')->where('created_by_auditor', $auditorId)->countAllResults();
-        $stats['menunggu'] = $db->table('audits')->where('status', 'menunggu_penilaian')->where('created_by_auditor', $auditorId)->countAllResults();
-        $stats['selesai'] = $db->table('audits')->where('status', 'selesai')->where('created_by_auditor', $auditorId)->countAllResults();
-        $stats['total'] = $db->table('audits')->where('created_by_auditor', $auditorId)->countAllResults();
+        $stats = [];
+        $stats['total_audit']          = $db->table('audits')->where('created_by_auditor', $auditorId)->countAllResults();
+        $stats['audit_aktif']          = $db->table('audits')->where('created_by_auditor', $auditorId)->where('status', 'aktif')->countAllResults();
+        $stats['menunggu_penilaian']   = $db->table('audits')->where('created_by_auditor', $auditorId)->where('status', 'menunggu_penilaian')->countAllResults();
+        $stats['menunggu_revisi']      = $db->table('audits')->where('created_by_auditor', $auditorId)->where('status', 'menunggu_revisi')->countAllResults();      // ✅ BARU
+        $stats['menunggu_finalisasi']  = $db->table('audits')->where('created_by_auditor', $auditorId)->where('status', 'menunggu_finalisasi')->countAllResults();   // ✅ BARU
+        $stats['audit_selesai']        = $db->table('audits')->where('created_by_auditor', $auditorId)->where('status', 'selesai')->countAllResults();
 
         $audits = $db->table('audits')
             ->select('audits.*, 
@@ -152,10 +155,75 @@ class DashboardAuditorController extends BaseController
             $findings = $db->table('temuans')
                 ->select('temuans.*, aq.clause_code')
                 ->join('audit_questions as aq', 'aq.id = temuans.question_id', 'left')
+                ->join('audit_question_assignments as aqa', 'aqa.question_id = temuans.question_id AND aqa.audit_id = temuans.audit_id', 'inner')
                 ->where('temuans.audit_id', $id)
                 ->orderBy('temuans.tingkat_risiko', 'DESC')
                 ->get()
                 ->getResult();
+
+            // ✅ BARU: Load scoring info per question
+            $fw = $db->table('frameworks')->where('nama', $audit->framework)->get()->getRow();
+            $fwIsCombo = ($fw && $fw->scoring_type === 'gabungan');
+
+            // Load framework options (fallback)
+            $frameworkOptions = $db->table('framework_options')
+                ->select('score_value, label, description')
+                ->where('framework_id', function ($subQuery) use ($db, $audit) {
+                    $subQuery->select('id')->from('frameworks')->where('nama', $audit->framework);
+                })
+                ->orderBy('sort_order', 'ASC')->get()->getResult();
+
+            $optionsArray = [];
+            foreach ($frameworkOptions as $opt) {
+                $optionsArray[$opt->score_value] = $opt;
+            }
+
+            foreach ($assignedQuestions as $q) {
+                // Load q_scoring_type, q_score_min, q_score_max
+                $qInfo = $db->table('audit_questions')
+                    ->select('scoring_type, score_min, score_max')
+                    ->where('id', $q->id)
+                    ->get()->getRow();
+
+                $q->q_scoring_type = $qInfo->scoring_type ?? null;
+                $q->q_score_min = $qInfo->score_min ?? null;
+                $q->q_score_max = $qInfo->score_max ?? null;
+
+                // Load custom labels dari question_scoring_options
+                $customOptions = $db->table('question_scoring_options')
+                    ->where('question_id', $q->id)
+                    ->orderBy('sort_order', 'ASC')
+                    ->get()->getResult();
+
+                if (!empty($customOptions)) {
+                    $q->scoring_options = [];
+                    foreach ($customOptions as $opt) {
+                        $q->scoring_options[$opt->score_value] = (object)[
+                            'score_value' => $opt->score_value,
+                            'label'       => $opt->label,
+                            'description' => null,
+                        ];
+                    }
+                } else {
+                    // Fallback ke framework options
+                    $q->scoring_options = $optionsArray;
+
+                    // Generate default "Level X" untuk gabungan tanpa label
+                    if (
+                        empty($q->scoring_options) && $fwIsCombo
+                        && $q->q_score_min !== null && $q->q_score_max !== null
+                    ) {
+                        $q->scoring_options = [];
+                        for ($v = (int) $q->q_score_min; $v <= (int) $q->q_score_max; $v++) {
+                            $q->scoring_options[$v] = (object)[
+                                'score_value' => $v,
+                                'label'       => "Level $v",
+                                'description' => null,
+                            ];
+                        }
+                    }
+                }
+            }
         }
 
         $nomorSoalMap = [];
@@ -166,6 +234,11 @@ class DashboardAuditorController extends BaseController
         $fw = $db->table('frameworks')->where('nama', $audit->framework)->get()->getRow();
         $isBinary = $fw && $fw->scoring_type === 'binary';
         $maxScore = $fw ? (int) $fw->max_score : 1;
+        $fwIsCombo = ($fw && $fw->scoring_type === 'gabungan');
+
+        // Ambil skor terpisah untuk gabungan
+        $finalScoreBinary = $audit->final_score_binary ?? null;
+        $finalScoreMaturity = $audit->final_score_maturity ?? null;
 
         return view('auditor/detail_audit', [
             'title' => 'Detail Audit - Sistem Audit IT POLBAN',
@@ -181,7 +254,10 @@ class DashboardAuditorController extends BaseController
             'selectedCount' => $selectedCount,
             'findings' => $findings,
             'isBinary' => $isBinary,
-            'maxScore' => $maxScore
+            'maxScore' => $maxScore,
+            'fwIsCombo' => $fwIsCombo,              // ✅ BARU
+            'finalScoreBinary' => $finalScoreBinary,  // ✅ BARU
+            'finalScoreMaturity' => $finalScoreMaturity, // ✅ BARU
         ]);
     }
 
@@ -415,13 +491,11 @@ class DashboardAuditorController extends BaseController
             $item->nomor_asli = $nomorGlobal[$item->assignment_id] ?? 0;
         }
 
-        // Ambil framework options, existing findings, dll (kode lama tetap)
-        $existingFindings = $db->table('temuans')->where('audit_id', $id)->get()->getResult();
-        $findingQuestionIds = [];
-        foreach ($existingFindings as $f) {
-            if ($f->question_id) $findingQuestionIds[$f->question_id] = $f;
-        }
+        // Ambil framework info
+        $fwInfo = $db->table('frameworks')->where('nama', $audit->framework)->get()->getRow();
+        $fwIsCombo = ($fwInfo && $fwInfo->scoring_type === 'gabungan');
 
+        // Ambil framework options (fallback untuk non-combo)
         $frameworkOptions = $db->table('framework_options')
             ->select('score_value, label, description')
             ->where('framework_id', function ($subQuery) use ($db, $audit) {
@@ -432,6 +506,63 @@ class DashboardAuditorController extends BaseController
         $optionsArray = [];
         foreach ($frameworkOptions as $opt) {
             $optionsArray[$opt->score_value] = $opt;
+        }
+
+        // ✅ BARU: Load scoring_type + scoring_options PER QUESTION
+        foreach ($items as $item) {
+            // Ambil info scoring dari audit_questions
+            $qInfo = $db->table('audit_questions')
+                ->select('scoring_type, score_min, score_max')
+                ->where('id', $item->question_id)
+                ->get()->getRow();
+
+            $item->q_scoring_type = $qInfo->scoring_type ?? null;
+            $item->q_score_min = $qInfo->score_min ?? null;
+            $item->q_score_max = $qInfo->score_max ?? null;
+
+            // Load custom labels dari question_scoring_options
+            $customOptions = $db->table('question_scoring_options')
+                ->where('question_id', $item->question_id)
+                ->orderBy('sort_order', 'ASC')
+                ->get()->getResult();
+
+            if (!empty($customOptions)) {
+                // Pakai label custom
+                $item->scoring_options = [];
+                foreach ($customOptions as $opt) {
+                    $item->scoring_options[$opt->score_value] = (object)[
+                        'score_value' => $opt->score_value,
+                        'label'       => $opt->label,
+                        'description' => null,
+                    ];
+                }
+            } else {
+                // Fallback ke framework options (untuk ISO/COBIT)
+                $item->scoring_options = $optionsArray;
+
+                // ✅ BARU: Framework gabungan TIDAK punya framework_options,
+                //    jadi generate default "Level X" dari range soal (score_min/score_max)
+                if (
+                    empty($item->scoring_options) && $fwIsCombo
+                    && $item->q_score_min !== null && $item->q_score_max !== null
+                ) {
+                    $item->scoring_options = [];
+                    for ($v = (int) $item->q_score_min; $v <= (int) $item->q_score_max; $v++) {
+                        $item->scoring_options[$v] = (object)[
+                            'score_value' => $v,
+                            'label'       => "Level $v",
+                            'description' => null,
+                        ];
+                    }
+                }
+            }
+        }
+
+        // Ambil existing findings
+        $existingFindings = $db->table('temuans')->where('audit_id', $id)->get()->getResult();
+        $findingQuestionIds = [];
+        foreach ($existingFindings as $f) {
+            if ($f->question_id) $findingQuestionIds[$f->question_id] = $f;
         }
 
         // Cek ada improve request?
@@ -455,6 +586,8 @@ class DashboardAuditorController extends BaseController
             'isFinalizationMode'     => $isFinalizationMode,
             'hasImproveRequest'      => $hasImproveRequest,
             'isPastDeadline'         => $isPastDeadline,
+            'fwInfo'      => $fwInfo,
+            'fwIsCombo'   => $fwIsCombo,
         ]);
     }
 
@@ -529,6 +662,7 @@ class DashboardAuditorController extends BaseController
         // Ambil info framework untuk tahu nilai maksimal
         $fwInfo = $db->table('frameworks')->where('nama', $audit->framework)->get()->getRow();
         $maxScore = $fwInfo ? (int) $fwInfo->max_score : 1;
+        $fwIsCombo = ($fwInfo && $fwInfo->scoring_type === 'gabungan'); // ✅ BARU
 
         $needsRevisionCount = 0;
         $temuanCreatedCount = 0;
@@ -539,6 +673,17 @@ class DashboardAuditorController extends BaseController
                     ->where('id', $assignmentId)
                     ->get()->getRow();
                 if (!$assignment) continue;
+
+                // ✅ BARU: Ambil score_max PER SOAL (untuk framework gabungan)
+                $qMaxInfo = $db->table('audit_questions')
+                    ->select('scoring_type, score_max')
+                    ->where('id', $assignment->question_id)
+                    ->get()->getRow();
+
+                $perfectScore = $maxScore; // default ISO/COBIT
+                if ($fwIsCombo && $qMaxInfo && $qMaxInfo->score_max !== null) {
+                    $perfectScore = (float) $qMaxInfo->score_max; // pakai range soal
+                }
 
                 // "Sudah bertindak" via jalur REVISI (dorongan sampai sempurna berlaku di sini)
                 $auditeeRevisedViaRevisi = !empty($assignment->auditee_revisi_sent_at);
@@ -554,7 +699,8 @@ class DashboardAuditorController extends BaseController
                 // ==========================================
 
                 // ATURAN 1 (UNIVERSAL): Nilai sempurna = selalu selesai
-                if ((float) $score >= $maxScore) {
+                // ✅ Pakai $perfectScore (per soal), bukan $maxScore (per framework)
+                if ((float) $score >= $perfectScore) {
                     $newNeedsRevision = 0;
                 }
                 // ATURAN 2: Auditor isi form revisi baru
@@ -631,27 +777,66 @@ class DashboardAuditorController extends BaseController
         }
 
         // ==========================================
-        // 3. HITUNG SKOR (Tetap dinamis setiap kali simpan)
+        // 3. HITUNG SKOR (DINAMIS: COMBO 50/50)
         // ==========================================
         $framework = $db->table('frameworks')->where('nama', $audit->framework)->get()->getRow();
         $scoringType = $framework ? $framework->scoring_type : 'binary';
+        $isCombo = ($scoringType === 'gabungan');
 
-        $allScores = $db->table('audit_question_assignments')->select('score')->where('audit_id', $id)->get()->getResult();
-        $total = 0;
-        $count = 0;
-        foreach ($allScores as $s) {
-            if ($s->score !== null) {
-                $total += $s->score;
-                $count++;
+        $allAssignments = $db->table('audit_question_assignments as aqa')
+            ->select('aqa.id, aqa.score, aq.scoring_type as q_scoring_type, aq.score_max')
+            ->join('audit_questions as aq', 'aq.id = aqa.question_id')
+            ->where('aqa.audit_id', $id)
+            ->get()->getResult();
+
+        $binaryCorrect = 0;
+        $binaryTotal = 0;
+        $maturitySum = 0;
+        $maturityCount = 0;
+        $maturityMax = 0;
+
+        foreach ($allAssignments as $asgn) {
+            if ($asgn->score === null) continue;
+
+            // Tentukan tipe: combo pakai q_scoring_type, non-combo pakai framework default
+            $qType = $isCombo ? $asgn->q_scoring_type : $scoringType;
+
+            if ($qType === 'biner' || $scoringType === 'binary') {
+                // Biner
+                $binaryTotal++;
+                if ((float) $asgn->score >= 1) $binaryCorrect++;
+            } else {
+                // Skala
+                $maturitySum += (float) $asgn->score;
+                $maturityCount++;
+                $qMax = (int) ($asgn->score_max ?? 5);
+                if ($qMax > $maturityMax) $maturityMax = $qMax;
             }
         }
 
-        $currentScore = 0;
-        if ($count > 0) {
+        // Hitung persentase per dimensi (0-100)
+        $finalScoreBinary = $binaryTotal > 0 ? ($binaryCorrect / $binaryTotal) * 100 : 0;
+        $finalScoreMaturity = ($maturityCount > 0 && $maturityMax > 0)
+            ? (($maturitySum / $maturityCount) / $maturityMax) * 100
+            : 0;
+
+        // Skor akhir: gabungan 50/50 (sementara sesuai diskusi)
+        if ($isCombo) {
+            $currentScore = ($finalScoreBinary * 0.5) + ($finalScoreMaturity * 0.5);
+        } else {
+            // Non-combo: pakai logika lama
+            $totalScore = 0;
+            $countScore = 0;
+            foreach ($allAssignments as $asgn) {
+                if ($asgn->score !== null) {
+                    $totalScore += (float) $asgn->score;
+                    $countScore++;
+                }
+            }
             if ($scoringType === 'binary') {
-                $currentScore = round(($total / $count) * 100);
+                $currentScore = $countScore > 0 ? round(($totalScore / $countScore) * 100) : 0;
             } else {
-                $currentScore = round(($total / $count), 2);
+                $currentScore = $countScore > 0 ? round($totalScore / $countScore, 2) : 0;
             }
         }
 
@@ -693,9 +878,11 @@ class DashboardAuditorController extends BaseController
         }
 
         $db->table('audits')->where('id', $id)->update([
-            'status'      => $newStatus,
-            'final_score' => $currentScore,
-            'updated_at'  => date('Y-m-d H:i:s')
+            'status'                => $newStatus,
+            'final_score'           => $currentScore,
+            'final_score_binary'    => $isCombo ? $finalScoreBinary : null,
+            'final_score_maturity'  => $isCombo ? $finalScoreMaturity : null,
+            'updated_at'            => date('Y-m-d H:i:s')
         ]);
 
         // Logging

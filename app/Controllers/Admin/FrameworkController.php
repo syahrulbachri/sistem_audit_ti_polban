@@ -50,13 +50,13 @@ class FrameworkController extends BaseController
         }
 
         $db = \Config\Database::connect();
-        $nama = $this->request->getPost('nama'); // FIX: Ambil nama dulu untuk log
+        $nama = $this->request->getPost('nama');
 
         $rules = [
             'nama'         => 'required|min_length[3]|max_length[100]|is_unique[frameworks.nama]',
-            'scoring_type' => 'required|in_list[binary,scale]',
-            'max_score'    => 'required|numeric|greater_than_equal_to[1]',
-            'start_score'  => 'required|numeric'
+            'scoring_type' => 'required|in_list[binary,scale,gabungan]', // ✅ TAMBAH 'gabungan'
+            'max_score'    => 'permit_empty|numeric|greater_than_equal_to[1]', // ✅ JADI permit_empty
+            'start_score'  => 'permit_empty|numeric' // ✅ JADI permit_empty
         ];
 
         if (!$this->validate($rules)) {
@@ -64,8 +64,21 @@ class FrameworkController extends BaseController
         }
 
         $scoringType = $this->request->getPost('scoring_type');
-        $maxScore = (int) $this->request->getPost('max_score');
-        $startScore = (int) $this->request->getPost('start_score');
+        $maxScore = $this->request->getPost('max_score');
+        $startScore = $this->request->getPost('start_score');
+
+        // ✅ VALIDASI: Kalau gabungan, start & max harus kosong
+        if ($scoringType === 'gabungan') {
+            $maxScore = null;
+            $startScore = null;
+        } else {
+            // Kalau bukan gabungan, wajib isi
+            if (empty($maxScore) || empty($startScore)) {
+                return redirect()->back()->withInput()->with('error', 'Nilai awal dan maksimum wajib diisi untuk tipe Biner/Skala.');
+            }
+            $maxScore = (int) $maxScore;
+            $startScore = (int) $startScore;
+        }
 
         if ($scoringType === 'binary' && ($startScore !== 0 || $maxScore !== 1)) {
             return redirect()->back()->withInput()->with('error', 'Framework biner harus memiliki nilai start 0 dan max 1');
@@ -75,33 +88,35 @@ class FrameworkController extends BaseController
             return redirect()->back()->withInput()->with('error', 'Nilai maksimal untuk framework skala tidak boleh lebih dari 10');
         }
 
-        // Gunakan Transaction untuk memastikan data tersimpan dengan aman
         $db->transStart();
 
         $db->table('frameworks')->insert([
             'nama'         => $nama,
             'deskripsi'    => $this->request->getPost('deskripsi'),
             'scoring_type' => $scoringType,
-            'max_score'    => $maxScore,
+            'max_score'    => $maxScore, // ✅ Bisa NULL kalau gabungan
             'is_active'    => 1,
             'created_at'   => date('Y-m-d H:i:s')
         ]);
 
         $frameworkId = $db->insertID();
 
-        $options = $this->request->getPost('options') ?? [];
+        // ✅ HANYA generate options kalau BUKAN gabungan
+        if ($scoringType !== 'gabungan') {
+            $options = $this->request->getPost('options') ?? [];
 
-        for ($i = $startScore; $i <= $maxScore; $i++) {
-            $label = $options[$i]['label'] ?? "Level $i";
-            $desc = $options[$i]['description'] ?? null;
+            for ($i = $startScore; $i <= $maxScore; $i++) {
+                $label = $options[$i]['label'] ?? "Level $i";
+                $desc = $options[$i]['description'] ?? null;
 
-            $db->table('framework_options')->insert([
-                'framework_id' => $frameworkId,
-                'score_value'  => $i,
-                'label'        => $label,
-                'description'  => $desc,
-                'sort_order'   => $i
-            ]);
+                $db->table('framework_options')->insert([
+                    'framework_id' => $frameworkId,
+                    'score_value'  => $i,
+                    'label'        => $label,
+                    'description'  => $desc,
+                    'sort_order'   => $i
+                ]);
+            }
         }
 
         $db->transComplete();
@@ -110,7 +125,6 @@ class FrameworkController extends BaseController
             return redirect()->back()->with('error', 'Gagal menambahkan framework. Terjadi kesalahan database.');
         }
 
-        // FIX: Variabel $nama sudah terdefinisi
         if (function_exists('log_activity')) {
             log_activity('CREATE', 'frameworks', 'Menambahkan framework: ' . $nama);
         }
@@ -157,13 +171,13 @@ class FrameworkController extends BaseController
         }
 
         $db = \Config\Database::connect();
-        $nama = $this->request->getPost('nama'); // FIX: Ambil nama dulu untuk log
+        $nama = $this->request->getPost('nama');
 
         $rules = [
             'nama'         => 'required|min_length[3]|max_length[100]|is_unique[frameworks.nama,id,' . $id . ']',
-            'scoring_type' => 'required|in_list[binary,scale]',
-            'max_score'    => 'required|numeric|greater_than_equal_to[1]',
-            'start_score'  => 'required|numeric'
+            'scoring_type' => 'required|in_list[binary,scale,gabungan]', // ✅ TAMBAH 'gabungan'
+            'max_score'    => 'permit_empty|numeric|greater_than_equal_to[1]',
+            'start_score'  => 'permit_empty|numeric'
         ];
 
         if (!$this->validate($rules)) {
@@ -171,8 +185,20 @@ class FrameworkController extends BaseController
         }
 
         $scoringType = $this->request->getPost('scoring_type');
-        $maxScore = (int) $this->request->getPost('max_score');
-        $startScore = (int) $this->request->getPost('start_score');
+        $maxScore = $this->request->getPost('max_score');
+        $startScore = $this->request->getPost('start_score');
+
+        // ✅ Handle gabungan
+        if ($scoringType === 'gabungan') {
+            $maxScore = null;
+            $startScore = null;
+        } else {
+            if (empty($maxScore) || empty($startScore)) {
+                return redirect()->back()->withInput()->with('error', 'Nilai awal dan maksimum wajib diisi untuk tipe Biner/Skala.');
+            }
+            $maxScore = (int) $maxScore;
+            $startScore = (int) $startScore;
+        }
 
         $db->transStart();
 
@@ -186,19 +212,21 @@ class FrameworkController extends BaseController
         // Hapus options lama
         $db->table('framework_options')->where('framework_id', $id)->delete();
 
-        // Insert options baru
-        $options = $this->request->getPost('options') ?? [];
-        for ($i = $startScore; $i <= $maxScore; $i++) {
-            $label = $options[$i]['label'] ?? "Level $i";
-            $desc = $options[$i]['description'] ?? null;
+        // ✅ HANYA insert options baru kalau BUKAN gabungan
+        if ($scoringType !== 'gabungan') {
+            $options = $this->request->getPost('options') ?? [];
+            for ($i = $startScore; $i <= $maxScore; $i++) {
+                $label = $options[$i]['label'] ?? "Level $i";
+                $desc = $options[$i]['description'] ?? null;
 
-            $db->table('framework_options')->insert([
-                'framework_id' => $id,
-                'score_value'  => $i,
-                'label'        => $label,
-                'description'  => $desc,
-                'sort_order'   => $i
-            ]);
+                $db->table('framework_options')->insert([
+                    'framework_id' => $id,
+                    'score_value'  => $i,
+                    'label'        => $label,
+                    'description'  => $desc,
+                    'sort_order'   => $i
+                ]);
+            }
         }
 
         $db->transComplete();

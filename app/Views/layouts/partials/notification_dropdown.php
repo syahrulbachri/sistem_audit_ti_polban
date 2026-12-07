@@ -613,8 +613,8 @@
 
                         $hariText =
                             $selisih == 1
-                                ? '1 hari'
-                                : floor($selisih) . ' hari';
+                            ? '1 hari'
+                            : floor($selisih) . ' hari';
 
                     ?>
 
@@ -708,8 +708,8 @@
 
                         $hariText =
                             $selisih == 1
-                                ? '1 hari lagi'
-                                : ceil($selisih) . ' hari lagi';
+                            ? '1 hari lagi'
+                            : ceil($selisih) . ' hari lagi';
 
                     ?>
 
@@ -1123,12 +1123,9 @@
 
                                     <div class="notif-actions">
 
-                                        <a href="/auditor/riwayat"
-                                            class="notif-btn">
-
+                                        <a href="/audit/detail/<?= $a->id ?>" class="notif-btn">
                                             <i class="bi bi-eye me-1"></i>
                                             Lihat Laporan
-
                                         </a>
 
                                     </div>
@@ -1540,7 +1537,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <script>
-
     // ==========================================
     // TOGGLE FILTER MENU
     // ==========================================
@@ -1563,9 +1559,9 @@
         filterToggleBtn.classList.toggle('active');
 
         filterChevron.style.transform =
-            filterMenu.classList.contains('show')
-                ? 'rotate(180deg)'
-                : 'rotate(0)';
+            filterMenu.classList.contains('show') ?
+            'rotate(180deg)' :
+            'rotate(0)';
 
     });
 
@@ -1764,8 +1760,7 @@
 
             cancelButtonColor: '#6c757d',
 
-            confirmButtonText:
-                '<i class="bi bi-check-circle me-1"></i> Ya, Aktifkan!',
+            confirmButtonText: '<i class="bi bi-check-circle me-1"></i> Ya, Aktifkan!',
 
             cancelButtonText: 'Batal',
 
@@ -1861,8 +1856,7 @@
 
             cancelButtonColor: '#6c757d',
 
-            confirmButtonText:
-                '<i class="bi bi-clock-history me-1"></i> Perpanjang',
+            confirmButtonText: '<i class="bi bi-clock-history me-1"></i> Perpanjang',
 
             cancelButtonText: 'Batal',
 
@@ -1890,83 +1884,72 @@
                 });
 
                 fetch(
-                    '/admin/planning/perpanjang-deadline',
-                    {
-                        method: 'POST',
+                        '/admin/planning/perpanjang-deadline', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content // ✅ TAMBAH INI
+                            },
+                            body: JSON.stringify({
+                                audit_id: id,
+                                tambah_hari: parseInt(tambahHari)
+                            })
+                        }
+                    )
 
-                        headers: {
-                            'Content-Type':
-                                'application/json',
+                    .then(response => response.json())
 
-                            'X-Requested-With':
-                                'XMLHttpRequest'
-                        },
+                    .then(data => {
 
-                        body: JSON.stringify({
+                        if (data.status === 'success') {
 
-                            audit_id: id,
+                            Swal.fire({
 
-                            tambah_hari:
-                                parseInt(tambahHari)
+                                    icon: 'success',
 
-                        })
+                                    title: 'Berhasil!',
 
-                    }
-                )
+                                    text: data.message,
 
-                .then(response => response.json())
+                                    timer: 2000,
 
-                .then(data => {
+                                    showConfirmButton: false
 
-                    if (data.status === 'success') {
+                                })
+                                .then(() => {
 
-                        Swal.fire({
+                                    location.reload();
 
-                            icon: 'success',
+                                });
 
-                            title: 'Berhasil!',
+                        } else {
 
-                            text: data.message,
+                            Swal.fire(
+                                'Gagal!',
+                                data.message,
+                                'error'
+                            );
 
-                            timer: 2000,
+                        }
 
-                            showConfirmButton: false
+                    })
 
-                        })
-                        .then(() => {
+                    .catch(error => {
 
-                            location.reload();
-
-                        });
-
-                    } else {
+                        console.error('Error:', error);
 
                         Swal.fire(
-                            'Gagal!',
-                            data.message,
+                            'Error!',
+                            'Terjadi kesalahan sistem',
                             'error'
                         );
 
-                    }
-
-                })
-
-                .catch(error => {
-
-                    console.error('Error:', error);
-
-                    Swal.fire(
-                        'Error!',
-                        'Terjadi kesalahan sistem',
-                        'error'
-                    );
-
-                });
+                    });
 
             }
 
         });
 
     }
-
 </script>

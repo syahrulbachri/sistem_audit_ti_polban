@@ -235,15 +235,58 @@ class PlanningController extends BaseController
                     // Auto-generate kode jika kosong
                     $code = !empty($customCodes[$index]) ? $customCodes[$index] : 'CUST-' . ($index + 1);
 
+                    // ✅ Tentukan scoring_type berdasarkan framework
+                    $fwInfo = $db->table('frameworks')->where('nama', $framework)->get()->getRow();
+                    $customScoringType = 'biner'; // default untuk custom question
+                    $customScoreMin = 0;
+                    $customScoreMax = 1;
+
+                    if ($fwInfo && $fwInfo->scoring_type === 'scale') {
+                        // Framework skala → custom question ikut skala
+                        $customScoringType = 'skala';
+                        $customScoreMin = 0;
+                        $customScoreMax = (int) $fwInfo->max_score;
+                    }
+                    // Framework biner/gabungan → custom question default biner
+
                     // Insert pertanyaan custom
                     $db->table('audit_questions')->insert([
                         'framework'     => $framework,
                         'clause_code'   => $code,
                         'question_text' => $text,
                         'is_standard'   => 0, // 0 = Custom
+                        'scoring_type'  => $customScoringType,
+                        'score_min'     => $customScoreMin,
+                        'score_max'     => $customScoreMax,
                         'created_at'    => date('Y-m-d H:i:s')
                     ]);
                     $questionId = $db->insertID();
+
+                    // ✅ Insert label default ke question_scoring_options
+                    if ($customScoringType === 'biner') {
+                        $db->table('question_scoring_options')->insert([
+                            'question_id' => $questionId,
+                            'score_value' => 1,
+                            'label'       => 'Ya',
+                            'sort_order'  => 0,
+                        ]);
+                        $db->table('question_scoring_options')->insert([
+                            'question_id' => $questionId,
+                            'score_value' => 0,
+                            'label'       => 'Tidak',
+                            'sort_order'  => 1,
+                        ]);
+                    } else {
+                        // Skala: generate label "Level X"
+                        for ($v = $customScoreMin; $v <= $customScoreMax; $v++) {
+                            $db->table('question_scoring_options')->insert([
+                                'question_id' => $questionId,
+                                'score_value' => $v,
+                                'label'       => "Level $v",
+                                'sort_order'  => $v - $customScoreMin,
+                            ]);
+                        }
+                    }
 
                     // LANGSUNG AUTO-ASSIGN ke audit ini
                     $db->table('audit_question_assignments')->insert([
@@ -365,57 +408,57 @@ class PlanningController extends BaseController
     }
 
     public function perpanjangDeadline()
-{
-    if (!session()->get('logged_in') || session()->get('role') !== 'admin') {
-        return $this->response->setJSON([
-            'status' => 'error', 
-            'message' => 'Akses ditolak.'
-        ])->setStatusCode(403);
-    }
+    {
+        if (!session()->get('logged_in') || session()->get('role') !== 'admin') {
+            return $this->response->setJSON([
+                'status' => 'error',
+                'message' => 'Akses ditolak.'
+            ])->setStatusCode(403);
+        }
 
-    $db = \Config\Database::connect();
-    $input = json_decode($this->request->getBody(), true);
-    
-    $auditId = $input['audit_id'] ?? null;
-    $tambahHari = $input['tambah_hari'] ?? null;
-    
-    if (!$auditId || !$tambahHari) {
+        $db = \Config\Database::connect();
+        $input = json_decode($this->request->getBody(), true);
+
+        $auditId = $input['audit_id'] ?? null;
+        $tambahHari = $input['tambah_hari'] ?? null;
+
+        if (!$auditId || !$tambahHari) {
+            return $this->response->setJSON([
+                'status' => 'error',
+                'message' => 'Data tidak lengkap.'
+            ]);
+        }
+
+        // Validasi: hanya audit yang belum selesai yang bisa diperpanjang
+        $audit = $db->table('audits')
+            ->where('id', $auditId)
+            ->whereNotIn('status', ['selesai'])
+            ->get()
+            ->getRow();
+
+        if (!$audit) {
+            return $this->response->setJSON([
+                'status' => 'error',
+                'message' => 'Audit tidak ditemukan atau sudah selesai.'
+            ]);
+        }
+
+        // Hitung deadline baru
+        $deadlineBaru = date('Y-m-d', strtotime($audit->deadline . " + {$tambahHari} days"));
+
+        // Update deadline
+        $db->table('audits')
+            ->where('id', $auditId)
+            ->update(['deadline' => $deadlineBaru]);
+
+        // Catat log aktivitas
+        log_activity('UPDATE', 'audits', "Memperpanjang deadline audit '{$audit->title}' dari {$audit->deadline} menjadi {$deadlineBaru} (+{$tambahHari} hari)");
+
         return $this->response->setJSON([
-            'status' => 'error', 
-            'message' => 'Data tidak lengkap.'
+            'status' => 'success',
+            'message' => "Deadline berhasil diperpanjang hingga " . date('d M Y', strtotime($deadlineBaru))
         ]);
     }
-    
-    // Validasi: hanya audit yang belum selesai yang bisa diperpanjang
-    $audit = $db->table('audits')
-        ->where('id', $auditId)
-        ->whereNotIn('status', ['selesai'])
-        ->get()
-        ->getRow();
-    
-    if (!$audit) {
-        return $this->response->setJSON([
-            'status' => 'error', 
-            'message' => 'Audit tidak ditemukan atau sudah selesai.'
-        ]);
-    }
-    
-    // Hitung deadline baru
-    $deadlineBaru = date('Y-m-d', strtotime($audit->deadline . " + {$tambahHari} days"));
-    
-    // Update deadline
-    $db->table('audits')
-        ->where('id', $auditId)
-        ->update(['deadline' => $deadlineBaru]);
-    
-    // Catat log aktivitas
-    log_activity('UPDATE', 'audits', "Memperpanjang deadline audit '{$audit->title}' dari {$audit->deadline} menjadi {$deadlineBaru} (+{$tambahHari} hari)");
-    
-    return $this->response->setJSON([
-        'status' => 'success', 
-        'message' => "Deadline berhasil diperpanjang hingga " . date('d M Y', strtotime($deadlineBaru))
-    ]);
-}
 
     public function delete(int $id)
     {

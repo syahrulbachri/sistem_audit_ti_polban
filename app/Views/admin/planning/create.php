@@ -43,7 +43,7 @@
                                         data-max="<?= $fw->max_score ?>"
                                         <?= old('framework') == $fw->nama ? 'selected' : '' ?>>
                                     <?= esc($fw->nama) ?> 
-                                    (<?= $fw->scoring_type === 'binary' ? 'Biner' : 'Skala 0-' . $fw->max_score ?>)
+                                    (<?= $fw->scoring_type === 'binary' ? 'Biner' : 'Skala ' . $fw->max_score ?>)
                                 </option>
                             <?php endforeach; ?>
                         <?php endif; ?>

@@ -103,7 +103,24 @@ $scoreBoxClass = match ($audit->status) {
 <!-- Kotak Nilai Agregat -->
 <div class="score-box <?= $scoreBoxClass ?>">
     <h6 class="text-uppercase opacity-75 mb-2">Nilai Sementara Audit</h6>
-    <h1 class="display-3 fw-bold mb-2"><?= number_format($audit->final_score ?? 0, 2) ?></h1>
+    <?php if ($fwIsCombo): ?>
+        <div class="row g-3 mb-2">
+            <div class="col-4">
+                <h2 class="fw-bold mb-0"><?= number_format($finalScoreBinary ?? 0, 1) ?>%</h2>
+                <small class="opacity-75">Kepatuhan</small>
+            </div>
+            <div class="col-4">
+                <h2 class="fw-bold mb-0"><?= number_format($finalScoreMaturity ?? 0, 1) ?>%</h2>
+                <small class="opacity-75">Kematangan</small>
+            </div>
+            <div class="col-4">
+                <h2 class="fw-bold mb-0"><?= number_format($audit->final_score ?? 0, 2) ?></h2>
+                <small class="opacity-75">Gabungan</small>
+            </div>
+        </div>
+    <?php else: ?>
+        <h1 class="display-3 fw-bold mb-2"><?= number_format($audit->final_score ?? 0, 2) ?></h1>
+    <?php endif; ?>
     <p class="mb-0 opacity-75">
         <?php if ($audit->status === 'selesai'): ?>
             <i class="bi bi-check-circle me-1"></i> Audit Telah Selesai
@@ -125,15 +142,17 @@ $scoreBoxClass = match ($audit->status) {
     foreach ($questions as $q):
         // Logika Highlight Kuning untuk Revisi
         $needsRevision = ($q->needs_revision == 1);
-        $isPerfect = ($q->score !== null && (float)$q->score >= $maxScore);
+        //  Pakai score_max PER SOAL (bukan framework)
+        $scoreMaxForQuestion = $q->q_score_max ?? $maxScore;
+        $isPerfect = ($q->score !== null && (float)$q->score >= (float)$scoreMaxForQuestion);
         $showRevisionBadge = $needsRevision && !$isPerfect;
-        
-        // ✅ TAMBAH: Class card untuk highlight kuning
+
+        //  TAMBAH: Class card untuk highlight kuning
         $cardClass = ($needsRevision && !$isPerfect) ? 'border-warning border-start border-4 bg-warning bg-opacity-10' : 'border-0 shadow-sm';
     ?>
         <!-- ✅ CARD PEMBUNGKUS PER SOAL -->
         <div class="list-group-item p-4 mb-3 rounded-3 <?= $cardClass ?>" style="border-radius: 12px !important;">
-        
+
             <div class="d-flex justify-content-between align-items-start mb-3">
                 <div>
                     <span class="badge bg-primary me-2"><?= $no ?></span>
@@ -143,7 +162,29 @@ $scoreBoxClass = match ($audit->status) {
                     <?php endif; ?>
                 </div>
                 <?php if ($q->score !== null): ?>
-                    <span class="badge bg-info text-dark rounded-pill px-3 py-2 fs-6">Level <?= number_format($q->score, 2) ?></span>
+                    <?php
+                    // ✅ Tipe per soal
+                    $qIsBinary = false;
+                    if ($fwIsCombo && !empty($q->q_scoring_type)) {
+                        $qIsBinary = ($q->q_scoring_type === 'biner');
+                    } else {
+                        $qIsBinary = $isBinary;
+                    }
+                    // ✅ Label custom
+                    $scoreLabel = null;
+                    if (!empty($q->scoring_options[$q->score])) {
+                        $scoreLabel = $q->scoring_options[$q->score]->label;
+                    }
+                    ?>
+                    <?php if ($qIsBinary): ?>
+                        <span class="badge <?= $q->score == 1 ? 'bg-success' : 'bg-danger' ?> rounded-pill px-3 py-2 fs-6">
+                            <?= $scoreLabel ?? ($q->score == 1 ? 'Sesuai' : 'Tidak Sesuai') ?>
+                        </span>
+                    <?php else: ?>
+                        <span class="badge bg-info text-dark rounded-pill px-3 py-2 fs-6">
+                            <?= $scoreLabel ?? 'Level ' . number_format($q->score, 2) ?>
+                        </span>
+                    <?php endif; ?>
                 <?php else: ?>
                     <span class="badge bg-secondary rounded-pill px-3 py-2">Belum Dinilai</span>
                 <?php endif; ?>

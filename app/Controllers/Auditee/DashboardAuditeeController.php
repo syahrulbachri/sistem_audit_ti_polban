@@ -125,6 +125,67 @@ class DashboardAuditeeController extends BaseController
         $fw = $db->table('frameworks')->where('nama', $audit->framework)->get()->getRow();
         $maxScore = $fw ? (int) $fw->max_score : 1;
         $isBinary = $fw && $fw->scoring_type === 'binary';
+        $fwIsCombo = ($fw && $fw->scoring_type === 'gabungan'); // ✅ BARU
+
+        // ✅ BARU: Load framework options (fallback) + scoring per soal
+        $frameworkOptions = $db->table('framework_options')
+            ->select('score_value, label, description')
+            ->where('framework_id', function ($subQuery) use ($db, $audit) {
+                $subQuery->select('id')->from('frameworks')->where('nama', $audit->framework);
+            })
+            ->orderBy('sort_order', 'ASC')->get()->getResult();
+
+        $optionsArray = [];
+        foreach ($frameworkOptions as $opt) {
+            $optionsArray[$opt->score_value] = $opt;
+        }
+
+        foreach ($questions as $q) {
+            $qInfo = $db->table('audit_questions')
+                ->select('scoring_type, score_min, score_max')
+                ->where('id', $q->question_id)
+                ->get()->getRow();
+
+            $q->q_scoring_type = $qInfo->scoring_type ?? null;
+            $q->q_score_min = $qInfo->score_min ?? null;
+            $q->q_score_max = $qInfo->score_max ?? null;
+
+            // ✅ Guard: kalau gabungan tapi score_max NULL, set default aman
+            if ($fwIsCombo && $q->q_score_max === null) {
+                $q->q_score_max = ($q->q_scoring_type === 'biner') ? 1 : 5;
+            }
+
+            // Load custom labels
+            $customOptions = $db->table('question_scoring_options')
+                ->where('question_id', $q->question_id)
+                ->orderBy('sort_order', 'ASC')->get()->getResult();
+
+            if (!empty($customOptions)) {
+                $q->scoring_options = [];
+                foreach ($customOptions as $opt) {
+                    $q->scoring_options[$opt->score_value] = (object)[
+                        'score_value' => $opt->score_value,
+                        'label'       => $opt->label,
+                        'description' => null,
+                    ];
+                }
+            } else {
+                $q->scoring_options = $optionsArray;
+                if (
+                    empty($q->scoring_options) && $fwIsCombo
+                    && $q->q_score_min !== null && $q->q_score_max !== null
+                ) {
+                    $q->scoring_options = [];
+                    for ($v = (int) $q->q_score_min; $v <= (int) $q->q_score_max; $v++) {
+                        $q->scoring_options[$v] = (object)[
+                            'score_value' => $v,
+                            'label'       => "Level $v",
+                            'description' => null,
+                        ];
+                    }
+                }
+            }
+        }
 
         // 4. Hitung progres jawaban
         $totalQuestions = count($questions);
@@ -133,9 +194,9 @@ class DashboardAuditeeController extends BaseController
             if (!empty($q->answer)) $answeredCount++;
         }
 
-        // 5. Cek deadline
-        $deadline = strtotime($audit->deadline);
-        $isPastDeadline = (time() >= $deadline);
+        // 5. Cek deadline (berlaku sampai akhir hari)
+        $deadline = strtotime($audit->deadline . ' 23:59:59');
+        $isPastDeadline = (time() > $deadline);
 
         return view('auditee/detail', [
             'title'          => 'Detail Audit - Sistem Audit IT POLBAN',
@@ -147,6 +208,9 @@ class DashboardAuditeeController extends BaseController
             'totalQuestions' => $totalQuestions,
             'answeredCount'  => $answeredCount,
             'isPastDeadline' => $isPastDeadline,
+            'fwIsCombo'          => $fwIsCombo,           
+            'finalScoreBinary'   => $audit->final_score_binary ?? null, 
+            'finalScoreMaturity' => $audit->final_score_maturity ?? null,
         ]);
     }
 

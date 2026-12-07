@@ -68,35 +68,36 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th width="15%">Framework</th>
-                        <th width="15%">Kode Klausul</th>
-                        <th>Pertanyaan</th>
-                        <th width="15%" class="text-center">Aksi</th>
+                        <th width="20%">Framework</th>
+                        <th width="10%">Kode</th>
+                        <th width="35%">Pertanyaan</th>
+                        <th width="15%">Tipe Penilaian</th>
+                        <th width="10%">Range</th>
+                        <th width="10%" class="text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (!empty($questions)): ?>
-                        <?php foreach ($questions as $q):
-                            // Tentukan warna badge berdasarkan scoring_type
-                            $badgeColor = 'bg-secondary'; // Default jika tidak terdeteksi
-                            if (isset($q->scoring_type)) {
-                                if ($q->scoring_type === 'binary') {
-                                    $badgeColor = 'bg-success'; // HIJAU untuk Biner (seperti ISO)
-                                } else {
-                                    $badgeColor = 'bg-primary'; // BIRU untuk Skala (seperti COBIT)
-                                }
-                            }
-                        ?>
+                        <?php foreach ($questions as $q): ?>
                             <tr>
                                 <td>
-                                    <!-- Badge Dinamis -->
-                                    <span class="badge <?= $badgeColor ?> rounded-pill">
+                                    <span class="badge <?= $q->display_type === 'biner' ? 'bg-success' : 'bg-primary' ?> rounded-pill">
                                         <?= esc($q->framework) ?>
                                     </span>
                                 </td>
                                 <td><code><?= esc($q->clause_code ?? '-') ?></code></td>
                                 <td><?= esc($q->question_text) ?></td>
                                 <td>
+                                    <?php if ($q->display_type === 'biner'): ?>
+                                        <span class="badge bg-success rounded-pill">Biner</span>
+                                    <?php elseif ($q->display_type === 'skala'): ?>
+                                        <span class="badge bg-info text-dark rounded-pill">Skala</span>
+                                    <?php else: ?>
+                                        <span class="badge bg-secondary rounded-pill">-</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-center"><small><?= $q->display_range ?? '-' ?></small></td>
+                                <td class="text-center">
                                     <a href="/admin/questions/edit/<?= $q->id ?>" class="btn btn-sm btn-outline-primary" title="Edit">
                                         <i class="bi bi-pencil"></i>
                                     </a>
@@ -109,7 +110,7 @@
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="4" class="text-center py-4 text-muted">
+                            <td colspan="6" class="text-center py-4 text-muted">
                                 <i class="bi bi-inbox fs-1 d-block mb-2"></i>
                                 Tidak ada data pertanyaan.
                             </td>
