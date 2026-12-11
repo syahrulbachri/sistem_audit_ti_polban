@@ -63,6 +63,9 @@
                             };
                             $label = ucfirst(str_replace('_', ' ', $a->status));
                             $late = ($a->status !== 'selesai') && !empty($a->deadline) && strtotime($a->deadline) < strtotime(date('Y-m-d'));
+                            $needRtl = (int) ($a->need_rtl ?? 0);
+                            $needRevisi = (int) ($a->need_revisi ?? 0);
+                            $waiting = (int) ($a->waiting ?? 0);
                             ?>
                             <tr>
                                 <td>
@@ -109,24 +112,24 @@
                                             </a>
                                         <?php endif; ?>
 
-                                        <?php if ($a->need_rtl > 0): ?>
+                                        <?php if ($needRtl > 0): ?>
                                             <a href="/auditee/rtl/<?= $a->id ?>" class="btn btn-sm btn-warning">
                                                 <i class="bi bi-clipboard-check me-1"></i>Isi RTL (
-                                                <?= $a->need_rtl ?>)
+                                                <?= $needRtl ?>)
                                             </a>
                                         <?php endif; ?>
 
-                                        <?php if ($a->need_revisi > 0): ?>
+                                        <?php if ($needRevisi > 0): ?>
                                             <a href="/auditee/revisi/<?= $a->id ?>" class="btn btn-sm btn-danger">
                                                 <i class="bi bi-arrow-repeat me-1"></i>Revisi (
-                                                <?= $a->need_revisi ?>)
+                                                <?= $needRevisi ?>)
                                             </a>
                                         <?php endif; ?>
 
-                                        <?php if ($a->waiting > 0): ?>
+                                        <?php if ($waiting > 0): ?>
                                             <span class="btn btn-sm btn-light border text-muted">
                                                 <i class="bi bi-hourglass-split me-1"></i>Menunggu Verifikasi (
-                                                <?= $a->waiting ?>)
+                                                <?= $waiting ?>)
                                             </span>
                                         <?php endif; ?>
                                     </div>

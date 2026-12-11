@@ -11,11 +11,11 @@ class AddImproveRequestToAssignments extends Migration
         // Tambahkan kolom is_improve_request
         $this->forge->addColumn('audit_question_assignments', [
             'is_improve_request' => [
-                'type'       => 'TINYINT',
+                'type' => 'TINYINT',
                 'constraint' => 1,
-                'default'    => 0,
-                'comment'    => '1 = Auditee mengajukan request improve nilai, 0 = Normal',
-                'after'      => 'needs_revision'
+                'default' => 0,
+                'comment' => '1 = Auditee mengajukan request improve nilai, 0 = Normal',
+                'after' => 'needs_revision'
             ]
         ]);
     }

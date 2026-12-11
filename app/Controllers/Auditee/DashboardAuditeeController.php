@@ -27,7 +27,7 @@ class DashboardAuditeeController extends BaseController
             ->orderBy('audits.deadline', 'ASC')
             ->get()->getResult();
 
-        // 2. Cari semua temuan/revisi aktif milik auditee (✅ MENGGUNAKAN LOGIKA BARU)
+        // 2. Cari semua temuan/revisi aktif milik auditee
         $temuanRows = $db->table('temuans')
             ->select('temuans.audit_id, temuans.status as t_status, aqa.auditee_revisi_sent_at, audits.title')
             ->join('audits', 'audits.id = temuans.audit_id')
@@ -40,17 +40,14 @@ class DashboardAuditeeController extends BaseController
         $waitingMap = [];
 
         foreach ($temuanRows as $t) {
-            // ✅ LOGIKA BARU: Cek apakah auditee sudah mengirim revisi atau belum
             $sudahRevisi = !empty($t->auditee_revisi_sent_at);
 
             if (!$sudahRevisi) {
-                // Belum revisi: Perlu tindakan dari auditee (Revisi Mandiri)
                 if (!isset($revisiMap[$t->audit_id])) {
                     $revisiMap[$t->audit_id] = (object) ['id' => $t->audit_id, 'title' => $t->title, 'jumlah_revisi' => 0];
                 }
                 $revisiMap[$t->audit_id]->jumlah_revisi++;
             } else {
-                // Sudah revisi: Menunggu penilaian ulang auditor
                 if (!isset($waitingMap[$t->audit_id])) {
                     $waitingMap[$t->audit_id] = (object) ['id' => $t->audit_id, 'title' => $t->title, 'jumlah_menunggu' => 0];
                 }
@@ -69,8 +66,7 @@ class DashboardAuditeeController extends BaseController
     }
 
     // ==========================================
-    // HALAMAN DETAIL AUDIT (VERSIAUDITEE)
-    // Meniru tampilan detail auditor + warna kuning untuk revisi
+    // HALAMAN DETAIL AUDIT (VERSI AUDITEE)
     // ==========================================
     public function detail(int $id)
     {
@@ -91,7 +87,7 @@ class DashboardAuditeeController extends BaseController
             ->join('users as auditor', 'auditor.id = audits.created_by_auditor', 'left')
             ->join('users as auditee', 'auditee.id = audits.auditee_id', 'left')
             ->where('audits.id', $id)
-            ->where('audits.auditee_id', $userId)   // ✅ Jaminan kepemilikan
+            ->where('audits.auditee_id', $userId)
             ->get()->getRow();
 
         if (!$audit) {
@@ -123,49 +119,51 @@ class DashboardAuditeeController extends BaseController
 
         // 3. Info framework (untuk deteksi nilai sempurna & format skor)
         $fw = $db->table('frameworks')->where('nama', $audit->framework)->get()->getRow();
-        $maxScore = $fw ? (int) $fw->max_score : 1;
-        $isBinary = $fw && $fw->scoring_type === 'binary';
-        $fwIsCombo = ($fw && $fw->scoring_type === 'gabungan'); // ✅ BARU
+        $maxScore = $fw ? (int) ($fw->max_score ?? 1) : 1;
+        $fwScoringType = $fw->scoring_type ?? null;
+        $isBinary = ($fwScoringType === 'binary');
+        $fwIsCombo = ($fwScoringType === 'gabungan');
 
-        // ✅ BARU: Load framework options (fallback) + scoring per soal
-        $frameworkOptions = $db->table('framework_options')
-            ->select('score_value, label, description')
-            ->where('framework_id', function ($subQuery) use ($db, $audit) {
-                $subQuery->select('id')->from('frameworks')->where('nama', $audit->framework);
-            })
-            ->orderBy('sort_order', 'ASC')->get()->getResult();
+        // Load framework options (fallback) + scoring per soal
+        $frameworkOptions = [];
+        if ($db->tableExists('framework_options')) {
+            $frameworkOptions = $db->table('framework_options')
+                ->select('score_value, label, description')
+                ->where('framework_id', function ($subQuery) use ($db, $audit) {
+                    $subQuery->select('id')->from('frameworks')->where('nama', $audit->framework);
+                })
+                ->orderBy('sort_order', 'ASC')->get()->getResult();
+        }
 
         $optionsArray = [];
         foreach ($frameworkOptions as $opt) {
             $optionsArray[$opt->score_value] = $opt;
         }
 
+        $hasCustomOptionsTable = $db->tableExists('question_scoring_options');
+
         foreach ($questions as $q) {
-            $qInfo = $db->table('audit_questions')
-                ->select('scoring_type, score_min, score_max')
-                ->where('id', $q->question_id)
-                ->get()->getRow();
+            $q->q_scoring_type = $fwScoringType;
+            $q->q_score_min = null;
+            $q->q_score_max = null;
 
-            $q->q_scoring_type = $qInfo->scoring_type ?? null;
-            $q->q_score_min = $qInfo->score_min ?? null;
-            $q->q_score_max = $qInfo->score_max ?? null;
-
-            // ✅ Guard: kalau gabungan tapi score_max NULL, set default aman
             if ($fwIsCombo && $q->q_score_max === null) {
-                $q->q_score_max = ($q->q_scoring_type === 'biner') ? 1 : 5;
+                $q->q_score_max = ($q->q_scoring_type === 'biner' || $q->q_scoring_type === 'binary') ? 1 : 5;
             }
 
-            // Load custom labels
-            $customOptions = $db->table('question_scoring_options')
-                ->where('question_id', $q->question_id)
-                ->orderBy('sort_order', 'ASC')->get()->getResult();
+            $customOptions = [];
+            if ($hasCustomOptionsTable) {
+                $customOptions = $db->table('question_scoring_options')
+                    ->where('question_id', $q->question_id)
+                    ->orderBy('sort_order', 'ASC')->get()->getResult();
+            }
 
             if (!empty($customOptions)) {
                 $q->scoring_options = [];
                 foreach ($customOptions as $opt) {
-                    $q->scoring_options[$opt->score_value] = (object)[
+                    $q->scoring_options[$opt->score_value] = (object) [
                         'score_value' => $opt->score_value,
-                        'label'       => $opt->label,
+                        'label' => $opt->label,
                         'description' => null,
                     ];
                 }
@@ -177,9 +175,9 @@ class DashboardAuditeeController extends BaseController
                 ) {
                     $q->scoring_options = [];
                     for ($v = (int) $q->q_score_min; $v <= (int) $q->q_score_max; $v++) {
-                        $q->scoring_options[$v] = (object)[
+                        $q->scoring_options[$v] = (object) [
                             'score_value' => $v,
-                            'label'       => "Level $v",
+                            'label' => "Level $v",
                             'description' => null,
                         ];
                     }
@@ -191,25 +189,27 @@ class DashboardAuditeeController extends BaseController
         $totalQuestions = count($questions);
         $answeredCount = 0;
         foreach ($questions as $q) {
-            if (!empty($q->answer)) $answeredCount++;
+            if (!empty($q->answer)) {
+                $answeredCount++;
+            }
         }
 
         // 5. Cek deadline (berlaku sampai akhir hari)
-        $deadline = strtotime($audit->deadline . ' 23:59:59');
+        $deadline = strtotime(($audit->deadline ?? date('Y-m-d')) . ' 23:59:59');
         $isPastDeadline = (time() > $deadline);
 
         return view('auditee/detail', [
-            'title'          => 'Detail Audit - Sistem Audit IT POLBAN',
-            'page_title'     => 'Detail Audit',
-            'audit'          => $audit,
-            'questions'      => $questions,
-            'maxScore'       => $maxScore,
-            'isBinary'       => $isBinary,
+            'title' => 'Detail Audit - Sistem Audit IT POLBAN',
+            'page_title' => 'Detail Audit',
+            'audit' => $audit,
+            'questions' => $questions,
+            'maxScore' => $maxScore,
+            'isBinary' => $isBinary,
             'totalQuestions' => $totalQuestions,
-            'answeredCount'  => $answeredCount,
+            'answeredCount' => $answeredCount,
             'isPastDeadline' => $isPastDeadline,
-            'fwIsCombo'          => $fwIsCombo,           
-            'finalScoreBinary'   => $audit->final_score_binary ?? null, 
+            'fwIsCombo' => $fwIsCombo,
+            'finalScoreBinary' => $audit->final_score_binary ?? null,
             'finalScoreMaturity' => $audit->final_score_maturity ?? null,
         ]);
     }
@@ -236,13 +236,16 @@ class DashboardAuditeeController extends BaseController
             ->groupBy('audits.id')
             ->orderBy('audits.deadline', 'ASC');
 
-        if ($search !== '') $query->like('audits.title', $search);
-        if ($fStatus !== 'semua') $query->where('audits.status', $fStatus);
+        if ($search !== '') {
+            $query->like('audits.title', $search);
+        }
+        if ($fStatus !== 'semua') {
+            $query->where('audits.status', $fStatus);
+        }
 
         $audits = $query->get()->getResult();
 
         foreach ($audits as $a) {
-            // ✅ LOGIKA BARU: Hitung berdasarkan auditee_revisi_sent_at
             $temuans = $db->table('temuans')
                 ->select('temuans.id, aqa.auditee_revisi_sent_at')
                 ->join('audit_question_assignments as aqa', 'aqa.question_id = temuans.question_id AND aqa.audit_id = temuans.audit_id', 'left')
@@ -254,12 +257,13 @@ class DashboardAuditeeController extends BaseController
 
             foreach ($temuans as $x) {
                 if (empty($x->auditee_revisi_sent_at)) {
-                    $revisi++; // Belum direvisi
+                    $revisi++;
                 } else {
-                    $menunggu++; // Sudah direvisi, menunggu auditor
+                    $menunggu++;
                 }
             }
 
+            $a->need_rtl = 0;
             $a->need_revisi = $revisi;
             $a->waiting = $menunggu;
             $a->progress = ((int) $a->total_questions > 0)
@@ -320,13 +324,18 @@ class DashboardAuditeeController extends BaseController
             ->where('user_id', $userId)
             ->where('role', 'auditee');
 
-        if (!empty($dari)) $query = $query->where('DATE(created_at) >=', $dari);
-        if (!empty($sampai)) $query = $query->where('DATE(created_at) <=', $sampai);
-        if (!empty($jenis) && $jenis !== 'semua') $query = $query->where('action', $jenis);
+        if (!empty($dari)) {
+            $query = $query->where('DATE(created_at) >=', $dari);
+        }
+        if (!empty($sampai)) {
+            $query = $query->where('DATE(created_at) <=', $sampai);
+        }
+        if (!empty($jenis) && $jenis !== 'semua') {
+            $query = $query->where('action', $jenis);
+        }
 
         $logs = $query->orderBy('created_at', 'DESC')->limit(100)->get()->getResult();
 
-        // Fallback jika fungsi parse_user_agent tidak ada
         foreach ($logs as $log) {
             $log->browser = function_exists('parse_user_agent') ? parse_user_agent($log->user_agent ?? '') : 'Unknown';
         }
