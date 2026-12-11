@@ -411,21 +411,28 @@ class PlanningController extends BaseController
     {
         if (!session()->get('logged_in') || session()->get('role') !== 'admin') {
             return $this->response->setJSON([
-                'status' => 'error',
+                'status'  => 'error',
                 'message' => 'Akses ditolak.'
             ])->setStatusCode(403);
         }
 
         $db = \Config\Database::connect();
-        $input = json_decode($this->request->getBody(), true);
 
-        $auditId = $input['audit_id'] ?? null;
-        $tambahHari = $input['tambah_hari'] ?? null;
+        // ✅ Pakai getPost() — reliable untuk form-data, tidak terpengaruh CSRF filter
+        $auditId    = $this->request->getPost('audit_id');
+        $tambahHari = $this->request->getPost('tambah_hari');
+
+        // Fallback kalau somehow masih JSON (untuk kompatibilitas)
+        if (!$auditId || !$tambahHari) {
+            $json = $this->request->getJSON(true);
+            $auditId    = $auditId    ?? ($json['audit_id'] ?? null);
+            $tambahHari = $tambahHari ?? ($json['tambah_hari'] ?? null);
+        }
 
         if (!$auditId || !$tambahHari) {
             return $this->response->setJSON([
-                'status' => 'error',
-                'message' => 'Data tidak lengkap.'
+                'status'  => 'error',
+                'message' => 'Data tidak lengkap. Diterima: audit_id=' . var_export($auditId, true) . ', tambah_hari=' . var_export($tambahHari, true)
             ]);
         }
 
@@ -438,7 +445,7 @@ class PlanningController extends BaseController
 
         if (!$audit) {
             return $this->response->setJSON([
-                'status' => 'error',
+                'status'  => 'error',
                 'message' => 'Audit tidak ditemukan atau sudah selesai.'
             ]);
         }
@@ -451,11 +458,10 @@ class PlanningController extends BaseController
             ->where('id', $auditId)
             ->update(['deadline' => $deadlineBaru]);
 
-        // Catat log aktivitas
         log_activity('UPDATE', 'audits', "Memperpanjang deadline audit '{$audit->title}' dari {$audit->deadline} menjadi {$deadlineBaru} (+{$tambahHari} hari)");
 
         return $this->response->setJSON([
-            'status' => 'success',
+            'status'  => 'success',
             'message' => "Deadline berhasil diperpanjang hingga " . date('d M Y', strtotime($deadlineBaru))
         ]);
     }
