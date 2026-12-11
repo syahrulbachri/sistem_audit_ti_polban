@@ -1876,15 +1876,12 @@
                     }
                 });
 
-                // ✅ Ambil token CSRF dari meta tag
-                const csrfName = document.querySelector('meta[name="csrf-token-name"]').content;
                 const csrfVal = document.querySelector('meta[name="csrf-token"]').content;
 
-                // ✅ Kirim sebagai form-data (lebih stabil dengan CI4 CSRF)
                 const formData = new URLSearchParams();
                 formData.append('audit_id', id);
                 formData.append('tambah_hari', parseInt(tambahHari));
-                formData.append(csrfName, csrfVal);
+                formData.append('csrf_test_name', csrfVal);
 
                 fetch('/admin/planning/perpanjang-deadline', {
                         method: 'POST',
@@ -1892,7 +1889,7 @@
                             'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: formData.toString() // ✅ BODY DIKIRIM
+                        body: formData.toString()
                     })
                     .then(response => response.json())
                     .then(data => {

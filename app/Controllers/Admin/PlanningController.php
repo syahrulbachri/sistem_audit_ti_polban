@@ -417,18 +417,10 @@ class PlanningController extends BaseController
         }
 
         $db = \Config\Database::connect();
-        $input = $this->request->getJSON(true);
 
-        // ✅ Pakai getPost() — reliable untuk form-data, tidak terpengaruh CSRF filter
+        // ✅ Body dikirim sebagai form-urlencoded → pakai getPost(), JANGAN getJSON()
         $auditId    = $this->request->getPost('audit_id');
         $tambahHari = $this->request->getPost('tambah_hari');
-
-        // Fallback kalau somehow masih JSON (untuk kompatibilitas)
-        if (!$auditId || !$tambahHari) {
-            $json = $this->request->getJSON(true);
-            $auditId    = $auditId    ?? ($json['audit_id'] ?? null);
-            $tambahHari = $tambahHari ?? ($json['tambah_hari'] ?? null);
-        }
 
         if (!$auditId || !$tambahHari) {
             return $this->response->setJSON([
