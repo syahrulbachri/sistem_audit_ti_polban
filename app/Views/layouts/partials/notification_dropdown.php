@@ -1866,85 +1866,53 @@
 
             if (result.isConfirmed) {
 
-                const tambahHari =
-                    document.getElementById('tambahHari').value;
+                const tambahHari = document.getElementById('tambahHari').value;
 
                 Swal.fire({
-
                     title: 'Memproses...',
-
                     allowOutsideClick: false,
-
                     didOpen: () => {
-
                         Swal.showLoading();
-
                     }
-
                 });
 
-                fetch(
-                        '/admin/planning/perpanjang-deadline', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'X-Requested-With': 'XMLHttpRequest',
-                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content // ✅ TAMBAH INI
-                            },
-                            body: JSON.stringify({
-                                audit_id: id,
-                                tambah_hari: parseInt(tambahHari)
-                            })
-                        }
-                    )
+                // ✅ Ambil token CSRF dari meta tag
+                const csrfName = document.querySelector('meta[name="csrf-token-name"]').content;
+                const csrfVal = document.querySelector('meta[name="csrf-token"]').content;
 
-                    .then(response => response.json())
+                // ✅ Kirim sebagai form-data (lebih stabil dengan CI4 CSRF)
+                const formData = new URLSearchParams();
+                formData.append('audit_id', id);
+                formData.append('tambah_hari', parseInt(tambahHari));
+                formData.append(csrfName, csrfVal);
 
-                    .then(data => {
-
-                        if (data.status === 'success') {
-
-                            Swal.fire({
-
-                                    icon: 'success',
-
-                                    title: 'Berhasil!',
-
-                                    text: data.message,
-
-                                    timer: 2000,
-
-                                    showConfirmButton: false
-
-                                })
-                                .then(() => {
-
-                                    location.reload();
-
-                                });
-
-                        } else {
-
-                            Swal.fire(
-                                'Gagal!',
-                                data.message,
-                                'error'
-                            );
-
-                        }
-
+                fetch('/admin/planning/perpanjang-deadline', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: formData.toString() // ✅ BODY DIKIRIM
                     })
-
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'success') {
+                            Swal.fire({
+                                icon: 'success',
+                                title: 'Berhasil!',
+                                text: data.message,
+                                timer: 2000,
+                                showConfirmButton: false
+                            }).then(() => {
+                                location.reload();
+                            });
+                        } else {
+                            Swal.fire('Gagal!', data.message, 'error');
+                        }
+                    })
                     .catch(error => {
-
                         console.error('Error:', error);
-
-                        Swal.fire(
-                            'Error!',
-                            'Terjadi kesalahan sistem',
-                            'error'
-                        );
-
+                        Swal.fire('Error!', 'Terjadi kesalahan sistem', 'error');
                     });
 
             }
