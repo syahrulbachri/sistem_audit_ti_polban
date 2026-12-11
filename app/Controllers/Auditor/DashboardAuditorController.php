@@ -131,12 +131,20 @@ class DashboardAuditorController extends BaseController
                 ->select('aq.id, aq.clause_code, aq.question_text, aq.is_standard, 
                          aqa.score, aqa.note, aqa.answer, aqa.needs_revision, 
                          aqa.is_improve_request, aqa.auditee_revisi_sent_at,
-                         aqa.improve_request_sent_at')
+                         aqa.improve_request_sent_at,
+                         aqa.evidence_filename, aqa.evidence_uploaded_at')
                 ->join('audit_questions as aq', 'aq.id = aqa.question_id')
                 ->where('aqa.audit_id', $id)
                 ->orderBy('aq.clause_code', 'ASC')
                 ->get()
                 ->getResult();
+
+            // ✅ BARU: Parse evidence_filename jadi array untuk setiap soal
+            foreach ($assignedQuestions as $q) {
+                $q->evidence_files = !empty($q->evidence_filename)
+                    ? parse_evidence($q->evidence_filename)
+                    : [];
+            }
 
             //  Saat deadline lewat + menunggu_revisi, hapus badge revisi untuk soal yang SUDAH acted
             if ($audit->status === 'menunggu_revisi' && time() > strtotime($audit->deadline . ' 23:59:59')) {
@@ -875,6 +883,14 @@ class DashboardAuditorController extends BaseController
                     'revisi_deskripsi'   => null,
                     'revisi_rekomendasi' => null,
                 ]);
+
+            // ✅ BARU: audit ditutup → semua improve request tersisa dianggap selesai ditinjau
+            if ($submitAction === 'final' && $isPastDeadline) {
+                $db->table('audit_question_assignments')
+                    ->where('audit_id', $id)
+                    ->where('is_improve_request', 1)
+                    ->update(['is_improve_request' => 0]);
+            }
         }
 
         $db->table('audits')->where('id', $id)->update([

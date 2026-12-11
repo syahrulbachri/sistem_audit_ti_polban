@@ -417,7 +417,7 @@ class PlanningController extends BaseController
         }
 
         $db = \Config\Database::connect();
-        $input = json_decode($this->request->getBody(), true);
+        $input = $this->request->getJSON(true);
 
         $auditId = $input['audit_id'] ?? null;
         $tambahHari = $input['tambah_hari'] ?? null;

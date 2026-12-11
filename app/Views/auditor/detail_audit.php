@@ -706,6 +706,48 @@
                                                     <p class="mb-0 small mt-1"><?= nl2br(esc($q->answer ?? 'Tidak ada jawaban')) ?></p>
                                                 </div>
 
+                                                <!-- ✅ BARU: Bukti Pendukung (Evidence) -->
+                                                <?php if (!empty($q->evidence_files)): ?>
+                                                    <div class="mb-2">
+                                                        <strong class="text-success small"><i class="bi bi-paperclip me-1"></i>Bukti Pendukung (<?= count($q->evidence_files) ?> File):</strong>
+                                                        <div class="mt-2">
+                                                            <?php foreach ($q->evidence_files as $fileName):
+                                                                $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+                                                                $isImage = in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp']);
+                                                                $isPDF = ($ext === 'pdf');
+                                                                $fileUrl = base_url('auditor/view-evidence/' . $q->id . '?file=' . urlencode($fileName));
+                                                            ?>
+                                                                <div class="d-flex align-items-center gap-2 p-2 bg-white rounded border mb-1">
+                                                                    <?php if ($isImage): ?>
+                                                                        <i class="bi bi-image text-primary fs-5"></i>
+                                                                    <?php elseif ($isPDF): ?>
+                                                                        <i class="bi bi-file-pdf text-danger fs-5"></i>
+                                                                    <?php else: ?>
+                                                                        <i class="bi bi-file-earmark text-secondary fs-5"></i>
+                                                                    <?php endif; ?>
+                                                                    <span class="small flex-grow-1 text-truncate" style="max-width: 250px;" title="<?= esc($fileName) ?>">
+                                                                        <?= esc($fileName) ?>
+                                                                    </span>
+                                                                    <?php if ($isImage || $isPDF): ?>
+                                                                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="showEvidencePreview('<?= $fileUrl ?>', '<?= esc($fileName) ?>', '<?= $isPDF ? 'pdf' : 'image' ?>')">
+                                                                            <i class="bi bi-eye"></i> Preview
+                                                                        </button>
+                                                                    <?php else: ?>
+                                                                        <a href="<?= $fileUrl ?>" class="btn btn-sm btn-outline-secondary" download>
+                                                                            <i class="bi bi-download"></i> Download
+                                                                        </a>
+                                                                    <?php endif; ?>
+                                                                </div>
+                                                            <?php endforeach; ?>
+                                                            <?php if (!empty($q->evidence_uploaded_at)): ?>
+                                                                <small class="text-muted">
+                                                                    <i class="bi bi-clock me-1"></i>Diupload: <?= date('d M Y H:i', strtotime($q->evidence_uploaded_at)) ?>
+                                                                </small>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    </div>
+                                                <?php endif; ?>
+
                                                 <?php if (!empty($q->note)): ?>
                                                     <small class="text-muted fst-italic"><i class="bi bi-chat-left-text me-1"></i>Catatan: <?= esc($q->note) ?></small>
                                                 <?php endif; ?>
@@ -842,6 +884,48 @@
                                                     <p class="mb-0 small mt-1"><?= nl2br(esc($q->answer ?? 'Tidak ada jawaban')) ?></p>
                                                 </div>
 
+                                                <!-- ✅ BUKTI PENDUKUNG (EVIDENCE) -->
+                                                <?php if (!empty($q->evidence_files)): ?>
+                                                    <div class="mb-2">
+                                                        <strong class="text-success small"><i class="bi bi-paperclip me-1"></i>Bukti Pendukung (<?= count($q->evidence_files) ?> File):</strong>
+                                                        <div class="mt-2">
+                                                            <?php foreach ($q->evidence_files as $fileName):
+                                                                $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+                                                                $isImage = in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp']);
+                                                                $isPDF = ($ext === 'pdf');
+                                                                $fileUrl = base_url('auditor/view-evidence/' . $q->id . '?file=' . urlencode($fileName));
+                                                            ?>
+                                                                <div class="d-flex align-items-center gap-2 p-2 bg-white rounded border mb-1">
+                                                                    <?php if ($isImage): ?>
+                                                                        <i class="bi bi-image text-primary fs-5"></i>
+                                                                    <?php elseif ($isPDF): ?>
+                                                                        <i class="bi bi-file-pdf text-danger fs-5"></i>
+                                                                    <?php else: ?>
+                                                                        <i class="bi bi-file-earmark text-secondary fs-5"></i>
+                                                                    <?php endif; ?>
+                                                                    <span class="small flex-grow-1 text-truncate" style="max-width: 250px;" title="<?= esc($fileName) ?>">
+                                                                        <?= esc($fileName) ?>
+                                                                    </span>
+                                                                    <?php if ($isImage || $isPDF): ?>
+                                                                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="showEvidencePreview('<?= $fileUrl ?>', '<?= esc($fileName) ?>', '<?= $isPDF ? 'pdf' : 'image' ?>')">
+                                                                            <i class="bi bi-eye"></i> Preview
+                                                                        </button>
+                                                                    <?php else: ?>
+                                                                        <a href="<?= $fileUrl ?>" class="btn btn-sm btn-outline-secondary" download>
+                                                                            <i class="bi bi-download"></i> Download
+                                                                        </a>
+                                                                    <?php endif; ?>
+                                                                </div>
+                                                            <?php endforeach; ?>
+                                                            <?php if (!empty($q->evidence_uploaded_at)): ?>
+                                                                <small class="text-muted">
+                                                                    <i class="bi bi-clock me-1"></i>Diupload: <?= date('d M Y H:i', strtotime($q->evidence_uploaded_at)) ?>
+                                                                </small>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    </div>
+                                                <?php endif; ?>
+
                                                 <?php if (!empty($q->note)): ?>
                                                     <small class="text-muted fst-italic"><i class="bi bi-chat-left-text me-1"></i>Catatan Auditor: <?= esc($q->note) ?></small>
                                                 <?php endif; ?>
@@ -950,10 +1034,29 @@
                             </div>
                         </div>
                     <?php else: ?>
-                        <div class="alert alert-success border-0 shadow-sm">
-                            <i class="bi bi-check-circle-fill me-2"></i>
-                            <strong>Sempurna!</strong> Tidak ada temuan ketidaksesuaian dalam audit ini.
-                        </div>
+                        <?php
+                        // ✅ Hitung soal yang nilainya BELUM sempurna
+                        $nonPerfectCount = 0;
+                        foreach ($assignedQuestions as $q) {
+                            $maxForQ = $q->q_score_max ?? $maxScore;
+                            if ($q->score === null || (float)$q->score < (float)$maxForQ) {
+                                $nonPerfectCount++;
+                            }
+                        }
+                        ?>
+                        <?php if ($nonPerfectCount > 0): ?>
+                            <div class="alert alert-warning border-0 shadow-sm">
+                                <i class="bi bi-exclamation-circle-fill me-2"></i>
+                                <strong>Perhatian:</strong> Tidak ada temuan resmi yang tercatat, namun terdapat
+                                <strong><?= $nonPerfectCount ?></strong> pertanyaan dengan nilai belum sempurna.
+                                Silakan tinjau rincian penilaian di atas.
+                            </div>
+                        <?php else: ?>
+                            <div class="alert alert-success border-0 shadow-sm">
+                                <i class="bi bi-check-circle-fill me-2"></i>
+                                <strong>Sempurna!</strong> Semua pertanyaan dinilai sempurna, tidak ada temuan.
+                            </div>
+                        <?php endif; ?>
                     <?php endif; ?>
 
                     <!-- Tombol Aksi (Hanya Navigasi & Cetak) -->
@@ -975,6 +1078,28 @@
             </div>
         <?php endif; ?>
 
+    </div>
+</div>
+
+<!-- Modal Preview Evidence -->
+<div class="modal fade" id="evidencePreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title" id="evidencePreviewTitle">Preview Bukti</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0 bg-dark d-flex justify-content-center align-items-center" style="min-height: 80vh;">
+                <img id="evidencePreviewImg" src="" class="img-fluid p-3" style="max-height: 80vh; display: none;">
+                <iframe id="evidencePreviewPdf" src="" style="width: 100%; height: 80vh; border: none; display: none;"></iframe>
+            </div>
+            <div class="modal-footer bg-light">
+                <a id="evidenceDownloadBtn" href="#" class="btn btn-primary" download>
+                    <i class="bi bi-download me-1"></i>Download File
+                </a>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -1031,6 +1156,37 @@
     // Jalankan saat halaman dimuat untuk menghitung awal
     document.addEventListener('DOMContentLoaded', function() {
         updateCount();
+    });
+
+    // Preview Evidence (Gambar & PDF)
+    function showEvidencePreview(url, filename, type) {
+        document.getElementById('evidencePreviewTitle').innerText = filename;
+        document.getElementById('evidenceDownloadBtn').href = url;
+        document.getElementById('evidenceDownloadBtn').download = filename;
+
+        const imgEl = document.getElementById('evidencePreviewImg');
+        const pdfEl = document.getElementById('evidencePreviewPdf');
+
+        imgEl.style.display = 'none';
+        pdfEl.style.display = 'none';
+        imgEl.src = '';
+        pdfEl.src = '';
+
+        if (type === 'pdf') {
+            pdfEl.style.display = 'block';
+            pdfEl.src = url + '?t=' + new Date().getTime();
+        } else {
+            imgEl.style.display = 'block';
+            imgEl.src = url + '?t=' + new Date().getTime();
+        }
+
+        new bootstrap.Modal(document.getElementById('evidencePreviewModal')).show();
+    }
+
+    // Bersihkan modal saat ditutup
+    document.getElementById('evidencePreviewModal').addEventListener('hidden.bs.modal', function() {
+        document.getElementById('evidencePreviewImg').src = '';
+        document.getElementById('evidencePreviewPdf').src = '';
     });
 </script>
 
