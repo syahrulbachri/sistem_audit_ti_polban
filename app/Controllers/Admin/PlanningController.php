@@ -417,10 +417,7 @@ class PlanningController extends BaseController
         }
 
         $db = \Config\Database::connect();
-<<<<<<< HEAD
         $input = $this->request->getJSON(true);
-=======
->>>>>>> f02232b94bcd5f201625240df821fed8ace34028
 
         // ✅ Pakai getPost() — reliable untuk form-data, tidak terpengaruh CSRF filter
         $auditId    = $this->request->getPost('audit_id');
