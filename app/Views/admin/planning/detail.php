@@ -55,11 +55,13 @@
                     <h5 class="fw-bold mb-1" style="color: var(--primary-navy);"><?= esc($audit->title) ?></h5>
                     <?php
                     $statusClass = match ($audit->status) {
-                        'aktif' => 'badge-navy',
-                        'menunggu_jawaban' => 'bg-info text-dark',
-                        'menunggu_penilaian' => 'bg-warning text-dark',
-                        'selesai' => 'bg-success',
-                        default => 'bg-secondary'
+                        'aktif'                => 'badge-navy',
+                        'menunggu_jawaban'     => 'bg-info text-dark',
+                        'menunggu_penilaian'   => 'bg-warning text-dark',
+                        'menunggu_revisi'      => 'bg-warning text-dark',
+                        'menunggu_finalisasi'  => 'bg-primary',
+                        'selesai'              => 'bg-success',
+                        default                => 'bg-secondary'
                     };
                     ?>
                     <span class="badge rounded-pill px-3 py-2 <?= $statusClass ?>">
@@ -77,14 +79,37 @@
 
             <!-- 2. Skor Akhir (Hanya jika Selesai) -->
             <?php if ($audit->status === 'selesai'): ?>
-                <div class="mt-4 p-3 text-center text-white" style="background: var(--primary-navy); border-radius: 8px;">
-                    <h6 class="mb-2 opacity-75">SKOR AKHIR AUDIT</h6>
-                    <h1 class="display-4 fw-bold mb-0">
-                        <?= $isBinary ? round($audit->final_score) . '%' : number_format($audit->final_score, 2) ?>
-                    </h1>
-                    <small class="opacity-75">
-                        <?= $isBinary ? 'Tingkat Kepatuhan (Compliance Rate)' : 'Rata-rata Tingkat Kematangan' ?>
-                    </small>
+                <div class="mt-4 p-4 text-center text-white" style="background: var(--primary-navy); border-radius: 8px;">
+                    <h6 class="mb-3 opacity-75 text-uppercase">Skor Akhir Audit</h6>
+
+                    <?php if (!empty($fwIsCombo)): ?>
+                        <!-- ✅ GABUNGAN: Tampilkan 3 skor -->
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <h3 class="fw-bold mb-1"><?= number_format($finalScoreBinary ?? 0, 1) ?>%</h3>
+                                <small class="opacity-75">Kepatuhan (Biner)</small>
+                            </div>
+                            <div class="col-md-4">
+                                <h3 class="fw-bold mb-1"><?= number_format($finalScoreMaturity ?? 0, 1) ?>%</h3>
+                                <small class="opacity-75">Kematangan (Skala)</small>
+                            </div>
+                            <div class="col-md-4">
+                                <h3 class="fw-bold mb-1"><?= number_format($audit->final_score ?? 0, 2) ?></h3>
+                                <small class="opacity-75">Gabungan (50/50)</small>
+                            </div>
+                        </div>
+                        <p class="mb-0 opacity-75">
+                            Gabungan: <?= number_format($finalScoreBinary ?? 0, 1) ?>% Kepatuhan + <?= number_format($finalScoreMaturity ?? 0, 1) ?>% Kematangan
+                        </p>
+                    <?php elseif (!empty($isBinary)): ?>
+                        <!-- Biner -->
+                        <h1 class="display-4 fw-bold mb-2"><?= round($audit->final_score ?? 0) ?>%</h1>
+                        <small class="opacity-75">Tingkat Kepatuhan (Compliance Rate) - Skala 0-100%</small>
+                    <?php else: ?>
+                        <!-- Skala -->
+                        <h1 class="display-4 fw-bold mb-2"><?= number_format($audit->final_score ?? 0, 2) ?></h1>
+                        <small class="opacity-75">Rata-rata Tingkat Kematangan (Maturity Level)</small>
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
         </div>

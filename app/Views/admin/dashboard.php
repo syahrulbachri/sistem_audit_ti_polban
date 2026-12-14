@@ -288,11 +288,13 @@
                                         <td>
                                             <?php
                                             $badgeClass = match ($audit->status) {
-                                                'menunggu_jawaban' => 'bg-info text-dark',  // Biru muda
-                                                'aktif' => 'badge-navy',                    // Biru navy
-                                                'menunggu_penilaian' => 'bg-warning text-dark', // Kuning
-                                                'selesai' => 'bg-success',                  // Hijau
-                                                default => 'bg-secondary'
+                                                'menunggu_jawaban'     => 'bg-info text-dark',
+                                                'aktif'                => 'badge-navy',
+                                                'menunggu_penilaian'   => 'bg-warning text-dark',
+                                                'menunggu_revisi'      => 'bg-warning text-dark',
+                                                'menunggu_finalisasi'  => 'bg-primary',
+                                                'selesai'              => 'bg-success',
+                                                default                => 'bg-secondary'
                                             };
                                             ?>
                                             <span class="badge <?= $badgeClass ?> rounded-pill px-3">
@@ -497,7 +499,7 @@
     document.querySelectorAll('.btn-konfirmasi-aktif').forEach(button => {
         button.addEventListener('click', function(e) {
             e.preventDefault(); // Mencegah link langsung terbuka
-            
+
             const url = this.getAttribute('href');
             const namaPeriode = this.getAttribute('data-nama');
 
@@ -508,7 +510,7 @@
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonColor: '#ffc107', // Warna kuning sesuai tema warning
-                cancelButtonColor: '#6c757d',  // Warna abu-abu
+                cancelButtonColor: '#6c757d', // Warna abu-abu
                 confirmButtonText: '<i class="bi bi-check-circle me-1"></i> Ya, Aktifkan!',
                 cancelButtonText: 'Batal',
                 reverseButtons: true
