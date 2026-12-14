@@ -114,11 +114,13 @@
                     <?php if (!empty($audits)): ?>
                         <?php foreach ($audits as $a):
                             $statusClass = match ($a->status) {
-                                'menunggu_jawaban' => 'bg-info text-dark',  // Biru muda
-                                'aktif' => 'badge-navy',                    // Biru navy
-                                'menunggu_penilaian' => 'bg-warning text-dark', // Kuning
-                                'selesai' => 'bg-success',                  // Hijau
-                                default => 'bg-secondary'
+                                'menunggu_jawaban'     => 'bg-info text-dark',
+                                'aktif'                => 'badge-navy',
+                                'menunggu_penilaian'   => 'bg-warning text-dark',
+                                'menunggu_revisi'      => 'bg-warning text-dark',
+                                'menunggu_finalisasi'  => 'bg-primary',
+                                'selesai'              => 'bg-success',
+                                default                => 'bg-secondary'
                             };
                             $fwClass = ($a->framework === 'ISO 27001') ? 'bg-success' : 'bg-info text-dark';
                         ?>
