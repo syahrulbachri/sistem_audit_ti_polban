@@ -198,18 +198,20 @@ class QuestionTemplateController extends BaseController
         $db->table('audit_questions')->insert($insertData);
         $questionId = $db->insertID();
 
-        // ✅ Simpan label custom ke question_scoring_options
-        $labels = $this->request->getPost('labels');
-        if ($labels && is_array($labels)) {
-            $sortOrder = 0;
-            foreach ($labels as $scoreValue => $label) {
-                if (!empty(trim($label))) {
-                    $db->table('question_scoring_options')->insert([
-                        'question_id' => $questionId,
-                        'score_value' => (int) $scoreValue,
-                        'label'       => trim($label),
-                        'sort_order'  => $sortOrder++,
-                    ]);
+        // ✅ Simpan label custom ke question_scoring_options (HANYA untuk Gabungan)
+        if ($fw->scoring_type === 'gabungan') {
+            $labels = $this->request->getPost('labels');
+            if ($labels && is_array($labels)) {
+                $sortOrder = 0;
+                foreach ($labels as $scoreValue => $label) {
+                    if (!empty(trim($label))) {
+                        $db->table('question_scoring_options')->insert([
+                            'question_id' => $questionId,
+                            'score_value' => (int) $scoreValue,
+                            'label'       => trim($label),
+                            'sort_order'  => $sortOrder++,
+                        ]);
+                    }
                 }
             }
         }
@@ -339,20 +341,22 @@ class QuestionTemplateController extends BaseController
             'score_max'     => $scoreMax,
         ]);
 
-        // ✅ Hapus labels lama, insert yang baru
+        // ✅ Hapus labels lama, insert yang baru (HANYA untuk Gabungan)
         $db->table('question_scoring_options')->where('question_id', $id)->delete();
 
-        $labels = $this->request->getPost('labels');
-        if ($labels && is_array($labels)) {
-            $sortOrder = 0;
-            foreach ($labels as $scoreValue => $label) {
-                if (!empty(trim($label))) {
-                    $db->table('question_scoring_options')->insert([
-                        'question_id' => $id,
-                        'score_value' => (int) $scoreValue,
-                        'label'       => trim($label),
-                        'sort_order'  => $sortOrder++,
-                    ]);
+        if ($fw->scoring_type === 'gabungan') {
+            $labels = $this->request->getPost('labels');
+            if ($labels && is_array($labels)) {
+                $sortOrder = 0;
+                foreach ($labels as $scoreValue => $label) {
+                    if (!empty(trim($label))) {
+                        $db->table('question_scoring_options')->insert([
+                            'question_id' => $id,
+                            'score_value' => (int) $scoreValue,
+                            'label'       => trim($label),
+                            'sort_order'  => $sortOrder++,
+                        ]);
+                    }
                 }
             }
         }

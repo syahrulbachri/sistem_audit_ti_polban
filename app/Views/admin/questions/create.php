@@ -49,7 +49,7 @@
                 <textarea name="question_text" class="form-control" rows="4" required placeholder="Tulis pertanyaan audit di sini..."><?= old('question_text') ?></textarea>
             </div>
 
-            <!-- ✅ SECTION: Tipe Penilaian (hanya muncul kalau framework = Gabungan) -->
+            <!-- ✅ SECTION: Tipe Penilaian (HANYA untuk Gabungan) -->
             <div id="scoring_type_section" class="mb-4" style="display: none;">
                 <label class="form-label fw-bold">Tipe Penilaian untuk Pertanyaan Ini <span class="text-danger">*</span></label>
                 <select name="scoring_type" id="scoring_type" class="form-select" onchange="handleScoringTypeChange()">
@@ -60,7 +60,7 @@
                 <small class="text-muted">Pilih tipe penilaian untuk pertanyaan ini</small>
             </div>
 
-            <!-- ✅ SECTION: Range Nilai (hanya muncul kalau tipe = Skala) -->
+            <!-- ✅ SECTION: Range Nilai (HANYA untuk Gabungan + Skala) -->
             <div id="score_range_section" class="row mb-4" style="display: none;">
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-bold">Nilai Minimum <span class="text-danger">*</span></label>
@@ -72,7 +72,7 @@
                 </div>
             </div>
 
-            <!-- ✅ SECTION: Label Custom (dinamis) -->
+            <!-- ✅ SECTION: Label Custom (HANYA untuk Gabungan) -->
             <div id="labels_section" class="mb-4" style="display: none;">
                 <label class="form-label fw-bold">Label untuk Setiap Nilai <span class="text-danger">*</span></label>
                 <div id="labels_container"></div>
@@ -88,9 +88,6 @@
 </div>
 
 <script>
-    // Data framework dari PHP
-    const frameworksData = <?= json_encode($frameworks) ?>;
-
     function handleFrameworkChange() {
         const select = document.getElementById('framework_select');
         const selectedOption = select.options[select.selectedIndex];
@@ -100,26 +97,17 @@
         const scoreRangeSection = document.getElementById('score_range_section');
         const labelsSection = document.getElementById('labels_section');
 
-        // Reset
+        // Reset SEMUA
         scoringTypeSection.style.display = 'none';
         scoreRangeSection.style.display = 'none';
         labelsSection.style.display = 'none';
+        document.getElementById('labels_container').innerHTML = '';
 
-        if (fwType === 'binary') {
-            // Framework Biner: auto-set, tampilkan label Ya/Tidak
-            generateBinaryLabels();
-            labelsSection.style.display = 'block';
-        } else if (fwType === 'scale') {
-            // Framework Skala: auto-set, tampilkan range + label dinamis
-            document.getElementById('score_min').value = 0;
-            document.getElementById('score_max').value = selectedOption.dataset.max || 5;
-            scoreRangeSection.style.display = 'flex';
-            generateScaleLabels();
-            labelsSection.style.display = 'block';
-        } else if (fwType === 'gabungan') {
-            // Framework Gabungan: admin pilih sendiri tipe
+        if (fwType === 'gabungan') {
+            // ✅ Gabungan: admin pilih tipe sendiri
             scoringTypeSection.style.display = 'block';
         }
+        // ISO/COBIT: TIDAK tampilkan apa-apa (pakai default framework)
     }
 
     function handleScoringTypeChange() {
@@ -129,6 +117,7 @@
 
         scoreRangeSection.style.display = 'none';
         labelsSection.style.display = 'none';
+        document.getElementById('labels_container').innerHTML = '';
 
         if (scoringType === 'biner') {
             generateBinaryLabels();

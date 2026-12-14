@@ -19,7 +19,7 @@
                 <input type="text" name="title" class="form-control" value="<?= old('title') ?>" required placeholder="Contoh: Audit Infrastruktur Jaringan Kampus">
             </div>
 
-                        <div class="row">
+            <div class="row">
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-bold">Periode Audit </label>
                     <select name="periode_id" class="form-select" required>
@@ -43,7 +43,7 @@
                                         data-max="<?= $fw->max_score ?>"
                                         <?= old('framework') == $fw->nama ? 'selected' : '' ?>>
                                     <?= esc($fw->nama) ?> 
-                                    (<?= $fw->scoring_type === 'binary' ? 'Biner' : 'Skala ' . $fw->max_score ?>)
+                                    (<?= $fw->scoring_type === 'binary' ? 'Biner' : ($fw->scoring_type === 'scale' ? 'Skala ' . $fw->max_score : 'Gabungan') ?>)
                                 </option>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -78,7 +78,7 @@
                 <input type="date" name="deadline" class="form-control" value="<?= old('deadline') ?>" required>
             </div>
 
-                        <!-- ========================================== -->
+            <!-- ========================================== -->
             <!-- SECTION: PERTANYAAN CUSTOM (MULTIPLE)     -->
             <!-- ========================================== -->
             <div class="card border-0 shadow-sm mb-4" style="border-left: 5px solid #ffc107; background: #fffbeb;">
@@ -110,23 +110,50 @@ document.addEventListener('DOMContentLoaded', function() {
     let questionCounter = 1;
 
     btnAdd.addEventListener('click', function() {
+        const frameworkSelect = document.getElementById('framework');
+        const fwType = frameworkSelect.options[frameworkSelect.selectedIndex].dataset.type;
+        
         const row = document.createElement('div');
         row.className = 'row g-2 mb-3 p-3 border rounded bg-white custom-q-row align-items-end shadow-sm';
-        row.innerHTML = `
+        
+        let html = `
             <div class="col-md-3">
                 <label class="form-label small fw-bold">Kode Klausul (Opsional)</label>
                 <input type="text" name="custom_clause_code[]" class="form-control form-control-sm" placeholder="Cth: CUST-${questionCounter}">
             </div>
-            <div class="col-md-8">
+            <div class="col-md-${fwType === 'gabungan' ? '5' : '8'}">
                 <label class="form-label small fw-bold">Teks Pertanyaan <span class="text-danger">*</span></label>
                 <textarea name="custom_question_text[]" class="form-control form-control-sm" rows="2" required placeholder="Ketik pertanyaan custom..."></textarea>
             </div>
-            <div class="col-md-1">
-                <button type="button" class="btn btn-danger btn-sm w-100 btn-remove-custom" title="Hapus">
-                    <i class="bi bi-trash"></i>
-                </button>
-            </div>
         `;
+        
+        // ✅ Jika Gabungan: tambah dropdown Tipe + range + label
+        if (fwType === 'gabungan') {
+            html += `
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Tipe</label>
+                    <select name="custom_scoring_type[]" class="form-select form-select-sm" required>
+                        <option value="biner">Biner</option>
+                        <option value="skala">Skala</option>
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <button type="button" class="btn btn-danger btn-sm w-100 btn-remove-custom" title="Hapus">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+            `;
+        } else {
+            html += `
+                <div class="col-md-1">
+                    <button type="button" class="btn btn-danger btn-sm w-100 btn-remove-custom" title="Hapus">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+            `;
+        }
+        
+        row.innerHTML = html;
         container.appendChild(row);
         questionCounter++;
     });
@@ -155,23 +182,183 @@ document.addEventListener('DOMContentLoaded', function() {
 </div>
 
 <script>
-function updateFrameworkInfo() {
-    const select = document.getElementById('framework');
-    const selectedOption = select.options[select.selectedIndex];
-    const infoDiv = document.getElementById('framework_info');
-    
-    if (selectedOption.value) {
-        const type = selectedOption.getAttribute('data-type');
-        const max = selectedOption.getAttribute('data-max');
-        
-        if (type === 'binary') {
-            infoDiv.innerHTML = '<strong>Penilaian:</strong> Biner <br><strong>Skor Akhir:</strong> 0-100%';
-        } else {
-            infoDiv.innerHTML = '<strong>Penilaian:</strong> Skala 0-' + max + '<br><strong>Skor Akhir:</strong> 0-100% (dihitung dari rata-rata)';
-        }
-    } else {
-        infoDiv.textContent = 'Pilih framework untuk melihat detail penilaian';
+    let customIdxCounter = 0;
+
+    // ===== TAMBAH BARIS PERTANYAAN CUSTOM =====
+    function addCustomQuestion() {
+        const frameworkSelect = document.getElementById('framework');
+        const selected = frameworkSelect.options[frameworkSelect.selectedIndex];
+        const isCombo = (selected && selected.dataset.type === 'gabungan');
+        const idx = customIdxCounter++;
+
+        const row = document.createElement('div');
+        row.className = 'custom-q-row border rounded bg-white shadow-sm p-3 mb-3';
+        row.dataset.idx = idx;
+        row.innerHTML = `
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Kode Klausul (Opsional)</label>
+                    <input type="text" name="custom_clause_code[${idx}]" class="form-control form-control-sm" placeholder="Cth: CUST-${idx + 1}">
+                </div>
+                <div class="col-md-${isCombo ? '5' : '8'}">
+                    <label class="form-label small fw-bold">Teks Pertanyaan <span class="text-danger">*</span></label>
+                    <textarea name="custom_question_text[${idx}]" class="form-control form-control-sm" rows="2" required placeholder="Ketik pertanyaan custom..."></textarea>
+                </div>
+                <div class="col-md-2 custom-type-col" style="display:${isCombo ? 'block' : 'none'}">
+                    <label class="form-label small fw-bold">Tipe Penilaian <span class="text-danger">*</span></label>
+                    <select name="custom_scoring_type[${idx}]" class="form-select form-select-sm custom-type-select" onchange="handleCustomTypeChange(this)">
+                        <option value="">-- Pilih --</option>
+                        <option value="biner">Biner</option>
+                        <option value="skala">Skala</option>
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <button type="button" class="btn btn-danger btn-sm w-100 btn-remove-custom" title="Hapus">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ✅ BLOK SKOR + LABEL (muncul saat tipe dipilih) -->
+            <div class="custom-scoring-extra mt-3" style="display:none;">
+                <div class="row g-2 custom-range-row" style="display:none;">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Nilai Minimum <span class="text-danger">*</span></label>
+                        <input type="number" name="custom_score_min[${idx}]" class="form-control form-control-sm custom-min" min="0" max="10" value="0" onchange="handleCustomRangeChange(this)">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Nilai Maksimum <span class="text-danger">*</span></label>
+                        <input type="number" name="custom_score_max[${idx}]" class="form-control form-control-sm custom-max" min="1" max="10" value="3" onchange="handleCustomRangeChange(this)">
+                    </div>
+                </div>
+                <div class="mt-2">
+                    <label class="form-label small fw-bold">Label untuk Setiap Nilai <span class="text-danger">*</span></label>
+                    <div class="custom-labels-container"></div>
+                </div>
+            </div>
+        `;
+        document.getElementById('custom-questions-container').appendChild(row);
     }
-}
+
+    // ===== SAAT TIPE DIPILIH → TAMPILKAN FORM SKOR & LABEL =====
+    function handleCustomTypeChange(sel) {
+        const row = sel.closest('.custom-q-row');
+        const extra = row.querySelector('.custom-scoring-extra');
+        const rangeRow = row.querySelector('.custom-range-row');
+        const type = sel.value;
+
+        if (!type) { extra.style.display = 'none'; return; }
+        extra.style.display = 'block';
+
+        if (type === 'skala') {
+            rangeRow.style.display = 'flex';
+            generateCustomLabels(row, 'skala');
+        } else {
+            rangeRow.style.display = 'none';
+            row.querySelector('.custom-min').value = 0;
+            row.querySelector('.custom-max').value = 1;
+            generateCustomLabels(row, 'biner');
+        }
+    }
+
+    function handleCustomRangeChange(input) {
+        generateCustomLabels(input.closest('.custom-q-row'), 'skala');
+    }
+
+    // ===== GENERATE INPUT LABEL (persis seperti questions/create) =====
+    function generateCustomLabels(row, type) {
+        const idx = row.dataset.idx;
+        const container = row.querySelector('.custom-labels-container');
+        let html = '';
+
+        if (type === 'biner') {
+            html = `
+            <div class="alert alert-light border small mb-2">
+                <i class="bi bi-info-circle me-1"></i>
+                <strong>Tipe Biner:</strong> Admin bebas menentukan label untuk nilai <code>1</code> dan <code>0</code>.
+            </div>
+            <div class="row g-2">
+                <div class="col-md-6">
+                    <div class="p-2 border rounded bg-light">
+                        <strong class="text-success small">Nilai = 1</strong>
+                        <input type="text" name="custom_labels[${idx}][1]" class="form-control form-control-sm mt-1" value="Ya" placeholder="Ketik label" required>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="p-2 border rounded bg-light">
+                        <strong class="text-danger small">Nilai = 0</strong>
+                        <input type="text" name="custom_labels[${idx}][0]" class="form-control form-control-sm mt-1" value="Tidak" placeholder="Ketik label" required>
+                    </div>
+                </div>
+            </div>`;
+        } else {
+            const min = parseInt(row.querySelector('.custom-min').value) || 0;
+            const max = parseInt(row.querySelector('.custom-max').value) || 3;
+            if (min >= max) {
+                container.innerHTML = '<div class="alert alert-warning small mb-0">Nilai minimum harus lebih kecil dari maksimum.</div>';
+                return;
+            }
+            html = '<div class="row g-2">';
+            for (let i = min; i <= max; i++) {
+                const def = i === min ? 'Belum Ada' : (i === max ? 'Optimal' : `Level ${i}`);
+                html += `
+                <div class="col-md-4">
+                    <label class="small fw-bold">Label untuk nilai ${i}:</label>
+                    <input type="text" name="custom_labels[${idx}][${i}]" class="form-control form-control-sm" value="${def}" required>
+                </div>`;
+            }
+            html += '</div>';
+        }
+        container.innerHTML = html;
+    }
+
+    // ===== SAAT FRAMEWORK BERUBAH =====
+    function updateFrameworkInfo() {
+        const select = document.getElementById('framework');
+        const opt = select.options[select.selectedIndex];
+        const infoDiv = document.getElementById('framework_info');
+        const isCombo = (opt.value && opt.dataset.type === 'gabungan');
+
+        if (opt.value) {
+            const type = opt.getAttribute('data-type');
+            const max = opt.getAttribute('data-max');
+            if (type === 'binary') {
+                infoDiv.innerHTML = '<strong>Penilaian:</strong> Biner (Ya/Tidak) <br><strong>Skor Akhir:</strong> 0-100%';
+            } else if (type === 'scale') {
+                infoDiv.innerHTML = '<strong>Penilaian:</strong> Skala 0-' + max + '<br><strong>Skor Akhir:</strong> 0-100% (rata-rata)';
+            } else {
+                infoDiv.innerHTML = '<strong>Penilaian:</strong> Gabungan — <strong>setiap pertanyaan custom wajib dipilih tipe & labelnya</strong>';
+            }
+        } else {
+            infoDiv.textContent = 'Pilih framework untuk melihat detail penilaian';
+        }
+
+        // Sinkronkan semua baris custom yang sudah ada
+        document.querySelectorAll('.custom-q-row').forEach(row => {
+            const typeCol = row.querySelector('.custom-type-col');
+            const extra = row.querySelector('.custom-scoring-extra');
+            const sel = row.querySelector('.custom-type-select');
+            if (isCombo) {
+                typeCol.style.display = 'block';
+                if (sel && sel.value) handleCustomTypeChange(sel);
+            } else {
+                typeCol.style.display = 'none';
+                extra.style.display = 'none';
+            }
+        });
+    }
+
+    // ===== INIT =====
+    document.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('btn-add-custom').addEventListener('click', addCustomQuestion);
+
+        document.getElementById('custom-questions-container').addEventListener('click', function(e) {
+            if (e.target.closest('.btn-remove-custom')) {
+                if (confirm('Hapus pertanyaan custom ini?')) {
+                    e.target.closest('.custom-q-row').remove();
+                }
+            }
+        });
+    });
 </script>
 <?= $this->endSection() ?>

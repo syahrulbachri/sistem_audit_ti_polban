@@ -14,8 +14,8 @@
  * @var array $temuan_prioritas
  */
 ?>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+<script src="<?= base_url('assets/vendor/js/chart.js') ?>"></script>
+<script src="<?= base_url('assets/vendor/js/chartjs-plugin-datalabels@2.js') ?>"></script>
 <style>
     /* ===== WRAPPER UTAMA - FULL WIDTH ===== */
     .dashboard-wrapper {

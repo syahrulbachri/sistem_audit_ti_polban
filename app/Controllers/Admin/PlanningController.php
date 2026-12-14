@@ -114,6 +114,13 @@ class PlanningController extends BaseController
             ->orderBy('aq.clause_code', 'ASC')
             ->get()->getResult();
 
+        // ✅ Parse evidence_filename jadi array untuk setiap soal
+        foreach ($assignedQuestions as $q) {
+            $q->evidence_files = !empty($q->evidence_filename)
+                ? parse_evidence($q->evidence_filename)
+                : [];
+        }
+
         // 3. Ambil Temuan & RTL (Hanya jika status selesai)
         $findings = [];
         if ($audit->status === 'selesai') {
@@ -226,8 +233,12 @@ class PlanningController extends BaseController
         // ==========================================
         // 2. SIMPAN PERTANYAAN CUSTOM + AUTO-ASSIGN
         // ==========================================
-        $customCodes = $this->request->getPost('custom_clause_code');
-        $customTexts = $this->request->getPost('custom_question_text');
+        $customCodes  = $this->request->getPost('custom_clause_code') ?? [];
+        $customTexts  = $this->request->getPost('custom_question_text') ?? [];
+        $customTypes  = $this->request->getPost('custom_scoring_type') ?? [];
+        $customMins   = $this->request->getPost('custom_score_min') ?? [];
+        $customMaxs   = $this->request->getPost('custom_score_max') ?? [];
+        $customLabels = $this->request->getPost('custom_labels') ?? [];
 
         if (!empty($customTexts)) {
             foreach ($customTexts as $index => $text) {
@@ -237,17 +248,29 @@ class PlanningController extends BaseController
 
                     // ✅ Tentukan scoring_type berdasarkan framework
                     $fwInfo = $db->table('frameworks')->where('nama', $framework)->get()->getRow();
-                    $customScoringType = 'biner'; // default untuk custom question
-                    $customScoreMin = 0;
-                    $customScoreMax = 1;
 
-                    if ($fwInfo && $fwInfo->scoring_type === 'scale') {
-                        // Framework skala → custom question ikut skala
+                    if ($fwInfo && $fwInfo->scoring_type === 'gabungan') {
+                        // Gabungan: admin pilih tipe per pertanyaan (dari form)
+                        $customScoringType = $customTypes[$index] ?? 'biner';
+                        if ($customScoringType === 'skala') {
+                            $customScoreMin = (int) ($customMins[$index] ?? 0);
+                            $customScoreMax = (int) ($customMaxs[$index] ?? 3);
+                        } else {
+                            $customScoringType = 'biner';
+                            $customScoreMin = 0;
+                            $customScoreMax = 1;
+                        }
+                    } elseif ($fwInfo && $fwInfo->scoring_type === 'scale') {
+                        // COBIT: custom question ikut skala
                         $customScoringType = 'skala';
                         $customScoreMin = 0;
                         $customScoreMax = (int) $fwInfo->max_score;
+                    } else {
+                        // ISO: custom question default biner
+                        $customScoringType = 'biner';
+                        $customScoreMin = 0;
+                        $customScoreMax = 1;
                     }
-                    // Framework biner/gabungan → custom question default biner
 
                     // Insert pertanyaan custom
                     $db->table('audit_questions')->insert([
@@ -262,22 +285,39 @@ class PlanningController extends BaseController
                     ]);
                     $questionId = $db->insertID();
 
-                    // ✅ Insert label default ke question_scoring_options
-                    if ($customScoringType === 'biner') {
+                    // ✅ Insert label ke question_scoring_options
+                    if (
+                        $fwInfo && $fwInfo->scoring_type === 'gabungan'
+                        && !empty($customLabels[$index]) && is_array($customLabels[$index])
+                    ) {
+                        // Gabungan: pakai label yang diketik admin
+                        $sortOrder = 0;
+                        foreach ($customLabels[$index] as $scoreValue => $label) {
+                            if (!empty(trim($label))) {
+                                $db->table('question_scoring_options')->insert([
+                                    'question_id' => $questionId,
+                                    'score_value' => (int) $scoreValue,
+                                    'label'       => trim($label),
+                                    'sort_order'  => $sortOrder++,
+                                ]);
+                            }
+                        }
+                    } elseif ($customScoringType === 'biner') {
+                        // Default Ya/Tidak
                         $db->table('question_scoring_options')->insert([
                             'question_id' => $questionId,
                             'score_value' => 1,
-                            'label'       => 'Ya',
-                            'sort_order'  => 0,
+                            'label' => 'Ya',
+                            'sort_order' => 0,
                         ]);
                         $db->table('question_scoring_options')->insert([
                             'question_id' => $questionId,
                             'score_value' => 0,
-                            'label'       => 'Tidak',
-                            'sort_order'  => 1,
+                            'label' => 'Tidak',
+                            'sort_order' => 1,
                         ]);
                     } else {
-                        // Skala: generate label "Level X"
+                        // Skala default "Level X"
                         for ($v = $customScoreMin; $v <= $customScoreMax; $v++) {
                             $db->table('question_scoring_options')->insert([
                                 'question_id' => $questionId,
@@ -487,5 +527,96 @@ class PlanningController extends BaseController
         log_activity('DELETE', 'audits', 'Menghapus rencana audit: ' . $audit->title);
 
         return redirect()->to('/admin/planning')->with('success', 'Rencana audit berhasil dihapus.');
+    }
+
+    public function viewEvidence(int $assignmentId)
+    {
+        if (!session()->get('logged_in') || session()->get('role') !== 'admin') {
+            return redirect()->to('/')->with('error', 'Akses ditolak.');
+        }
+
+        $db = \Config\Database::connect();
+        $requestedFile = $this->request->getGet('file');
+
+        if (!$requestedFile) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Parameter file tidak ada');
+        }
+
+        $requestedFile = urldecode($requestedFile);
+        $requestedFile = explode('?', $requestedFile)[0];
+        $requestedFile = trim($requestedFile);
+
+        $fileName = null;
+
+        // STRATEGI 1: Cari di assignment yang diminta
+        $assignment = $db->table('audit_question_assignments')
+            ->where('id', $assignmentId)
+            ->get()->getRow();
+
+        if ($assignment) {
+            foreach (parse_evidence($assignment->evidence_filename) as $f) {
+                if (strcasecmp(trim($f), $requestedFile) === 0) {
+                    $fileName = $f;
+                    break;
+                }
+            }
+        }
+
+        // STRATEGI 2: Cari di SELURUH database
+        if (!$fileName) {
+            $allAssignments = $db->table('audit_question_assignments')
+                ->where('evidence_filename IS NOT NULL')
+                ->where('evidence_filename !=', '')
+                ->get()->getResult();
+
+            foreach ($allAssignments as $asgn) {
+                foreach (parse_evidence($asgn->evidence_filename) as $f) {
+                    if (strcasecmp(trim($f), $requestedFile) === 0) {
+                        $fileName = $f;
+                        break 2;
+                    }
+                }
+            }
+        }
+
+        // STRATEGI 3: Langsung dari folder
+        if (!$fileName) {
+            $folderPath = FCPATH . 'uploads/evidence/';
+            if (file_exists($folderPath . $requestedFile)) {
+                $fileName = $requestedFile;
+            }
+        }
+
+        if (!$fileName) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('File tidak ditemukan: ' . $requestedFile);
+        }
+
+        $filePath = FCPATH . 'uploads/evidence/' . $fileName;
+
+        if (!file_exists($filePath)) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('File fisik tidak ada: ' . $fileName);
+        }
+
+        $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+
+        header('X-Frame-Options: SAMEORIGIN');
+        header('Access-Control-Allow-Origin: *');
+
+        if ($ext === 'pdf') {
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: inline; filename="' . $fileName . '"');
+            header('Content-Length: ' . filesize($filePath));
+            readfile($filePath);
+            exit;
+        } elseif (in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'])) {
+            $mime = 'image/' . ($ext === 'jpg' ? 'jpeg' : $ext);
+            header('Content-Type: ' . $mime);
+            header('Content-Disposition: inline; filename="' . $fileName . '"');
+            header('Content-Length: ' . filesize($filePath));
+            readfile($filePath);
+            exit;
+        } else {
+            return $this->response->download($filePath, null);
+        }
     }
 }
