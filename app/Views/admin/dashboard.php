@@ -315,8 +315,8 @@
 </div>
 
 <!-- ===== CHART.JS SCRIPT ===== -->
-<script src="<?= base_url('assets/vendor/js/chart.js') ?>"></script>
-<script src="<?= base_url('assets/vendor/js/sweetalert2@11.js') ?>"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
     // ===== DATA AWAL DARI PHP =====
     const initialTren = <?= json_encode($trenBulanan ?? []) ?>;
