@@ -148,10 +148,17 @@
                                         <span class="badge bg-warning text-dark me-2">Custom</span>
                                     <?php endif; ?>
                                     <code class="badge bg-secondary"><?= esc($q->clause_code) ?></code>
+
+                                    <!-- ✅ BARU: Badge Perlu Revisi (hanya status menunggu_revisi) -->
+                                    <?php if ($audit->status === 'menunggu_revisi' && !empty($q->needs_revision)): ?>
+                                        <span class="badge bg-danger rounded-pill">
+                                            <i class="bi bi-exclamation-triangle me-1"></i>Perlu Revisi
+                                        </span>
+                                    <?php endif; ?>
                                     <p class="fw-bold mb-2 mt-2"><?= esc($q->question_text) ?></p>
 
-                                    <!-- Tampilkan Jawaban Auditee jika status >= menunggu_penilaian -->
-                                    <?php if (in_array($audit->status, ['menunggu_penilaian', 'selesai']) && !empty($q->answer)): ?>
+                                    <!-- Tampilkan Jawaban Auditee untuk semua status setelah auditee mengirim jawaban -->
+                                    <?php if (in_array($audit->status, ['menunggu_penilaian', 'menunggu_revisi', 'menunggu_finalisasi', 'selesai']) && !empty($q->answer)): ?>
                                         <div class="bg-light p-3 rounded mb-2 border-start border-4 border-info">
                                             <small class="text-primary fw-bold"><i class="bi bi-reply me-1"></i> Jawaban Auditee:</small>
                                             <p class="mb-0 small mt-1"><?= nl2br(esc($q->answer)) ?></p>
@@ -211,12 +218,26 @@
                                     <?php endif; ?>
                                 </div>
 
+                                <!-- Tampilkan Skor jika sudah dinilai (revisi & finalisasi pasti sudah dinilai) -->
                                 <!-- Tampilkan Skor jika sudah dinilai -->
-                                <?php if (in_array($audit->status, ['menunggu_penilaian', 'selesai']) && $q->score !== null): ?>
+                                <?php if (in_array($audit->status, ['menunggu_penilaian', 'menunggu_revisi', 'menunggu_finalisasi', 'selesai']) && $q->score !== null): ?>
                                     <div class="text-end ms-3">
-                                        <span class="badge <?= $q->score == 1 ? 'bg-success' : 'bg-danger' ?> rounded-pill px-3 py-2">
-                                            <?= $isBinary ? ($q->score == 1 ? 'Sesuai' : 'Tidak Sesuai') : 'Level ' . number_format($q->score, 2) ?>
-                                        </span>
+                                        <?php
+                                        // ✅ LOGIKA BARU:
+                                        // - Biner (ISO)     : hijau = Sesuai, merah = Tidak Sesuai
+                                        // - Skala/Gabungan  : BIRU (sama seperti status selesai),
+                                        //                     MERAH hanya jika soal ditandai Perlu Revisi
+                                        $needsRev = ($audit->status === 'menunggu_revisi' && !empty($q->needs_revision));
+                                        ?>
+                                        <?php if ($isBinary): ?>
+                                            <span class="badge <?= $q->score == 1 ? 'bg-success' : 'bg-danger' ?> rounded-pill px-3 py-2">
+                                                <?= $q->score == 1 ? 'Sesuai' : 'Tidak Sesuai' ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="badge <?= $needsRev ? 'bg-danger' : 'bg-info text-dark' ?> rounded-pill px-3 py-2">
+                                                Level <?= number_format($q->score, 2) ?>
+                                            </span>
+                                        <?php endif; ?>
                                     </div>
                                 <?php endif; ?>
                             </div>
