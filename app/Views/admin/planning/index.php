@@ -36,6 +36,21 @@
         background-color: var(--primary-navy) !important;
         color: white !important;
     }
+
+    .badge-navy {
+        background-color: var(--primary-navy) !important;
+        color: white !important;
+    }
+
+    .badge-orange {
+        background-color: #f57e20 !important;
+        color: #ffffff !important;
+    }
+
+    .badge-purple {
+        background-color: #6f42c1 !important;
+        color: #ffffff !important;
+    }
 </style>
 
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
@@ -117,8 +132,8 @@
                                 'menunggu_jawaban'     => 'bg-info text-dark',
                                 'aktif'                => 'badge-navy',
                                 'menunggu_penilaian'   => 'bg-warning text-dark',
-                                'menunggu_revisi'      => 'bg-warning text-dark',
-                                'menunggu_finalisasi'  => 'bg-primary',
+                                'menunggu_revisi'      => 'badge-orange',
+                                'menunggu_finalisasi'  => 'badge-purple',
                                 'selesai'              => 'bg-success',
                                 default                => 'bg-secondary'
                             };
