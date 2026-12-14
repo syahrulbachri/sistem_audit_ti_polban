@@ -53,6 +53,24 @@
         background-color: var(--primary-navy) !important;
         color: white !important;
     }
+
+    .badge-orange {
+        background-color: #f57e20 !important;
+        color: #ffffff !important;
+    }
+
+    .badge-purple {
+        background-color: #6f42c1 !important;
+        color: #ffffff !important;
+    }
+
+    .border-orange {
+        border-color: #f57e20 !important;
+    }
+
+    .border-purple {
+        border-color: #6f42c1 !important;
+    }
 </style>
 
 <h4 class="fw-bold mb-4" style="color: var(--primary-navy);">Dashboard Admin</h4>
@@ -291,8 +309,8 @@
                                                 'menunggu_jawaban'     => 'bg-info text-dark',
                                                 'aktif'                => 'badge-navy',
                                                 'menunggu_penilaian'   => 'bg-warning text-dark',
-                                                'menunggu_revisi'      => 'bg-warning text-dark',
-                                                'menunggu_finalisasi'  => 'bg-primary',
+                                                'menunggu_revisi'      => 'badge-orange',       // ✅ Oranye Polban
+                                                'menunggu_finalisasi'  => 'badge-purple',       // ✅ Ungu
                                                 'selesai'              => 'bg-success',
                                                 default                => 'bg-secondary'
                                             };

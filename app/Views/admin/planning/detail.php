@@ -2,6 +2,21 @@
 <?= $this->section('content') ?>
 
 <style>
+    .badge-navy {
+        background-color: var(--primary-navy) !important;
+        color: white !important;
+    }
+
+    .badge-orange {
+        background-color: #f57e20 !important;
+        color: #ffffff !important;
+    }
+
+    .badge-purple {
+        background-color: #6f42c1 !important;
+        color: #ffffff !important;
+    }
+
     /* CSS Khusus untuk Tampilan Cetak (Print) */
     @media print {
         body * {
@@ -58,8 +73,8 @@
                         'aktif'                => 'badge-navy',
                         'menunggu_jawaban'     => 'bg-info text-dark',
                         'menunggu_penilaian'   => 'bg-warning text-dark',
-                        'menunggu_revisi'      => 'bg-warning text-dark',
-                        'menunggu_finalisasi'  => 'bg-primary',
+                        'menunggu_revisi'      => 'badge-orange',
+                        'menunggu_finalisasi'  => 'badge-purple',
                         'selesai'              => 'bg-success',
                         default                => 'bg-secondary'
                     };
