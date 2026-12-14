@@ -46,17 +46,18 @@
                     placeholder="Tulis pertanyaan audit di sini..."><?= old('question_text', $question->question_text ?? '') ?></textarea>
             </div>
 
-            <!-- ✅ SECTION: Tipe Penilaian -->
+            <!-- ✅ SECTION: Tipe Penilaian (HANYA untuk Gabungan) -->
             <div id="scoring_type_section" class="mb-4" style="display: none;">
                 <label class="form-label fw-bold">Tipe Penilaian untuk Pertanyaan Ini <span class="text-danger">*</span></label>
                 <select name="scoring_type" id="scoring_type" class="form-select" onchange="handleScoringTypeChange()">
                     <option value="">-- Pilih Tipe --</option>
-                    <option value="biner" <?= old('scoring_type', $question->scoring_type) === 'biner' ? 'selected' : '' ?>>Biner (Ya/Tidak)</option>
-                    <option value="skala" <?= old('scoring_type', $question->scoring_type) === 'skala' ? 'selected' : '' ?>>Skala (Tingkat Kematangan)</option>
+                    <option value="biner" <?= old('scoring_type', $question->scoring_type ?? '') === 'biner' ? 'selected' : '' ?>>Biner</option>
+                    <option value="skala" <?= old('scoring_type', $question->scoring_type ?? '') === 'skala' ? 'selected' : '' ?>>Skala</option>
                 </select>
+                <small class="text-muted">Pilih tipe penilaian untuk pertanyaan ini</small>
             </div>
 
-            <!-- ✅ SECTION: Range Nilai -->
+            <!-- ✅ SECTION: Range Nilai (HANYA untuk Gabungan + Skala) -->
             <div id="score_range_section" class="row mb-4" style="display: none;">
                 <div class="col-md-6 mb-3">
                     <label class="form-label fw-bold">Nilai Minimum <span class="text-danger">*</span></label>
@@ -68,7 +69,7 @@
                 </div>
             </div>
 
-            <!-- ✅ SECTION: Label Custom -->
+            <!-- ✅ SECTION: Label Custom (HANYA untuk Gabungan) -->
             <div id="labels_section" class="mb-4" style="display: none;">
                 <label class="form-label fw-bold">Label untuk Setiap Nilai <span class="text-danger">*</span></label>
                 <div id="labels_container"></div>
@@ -96,27 +97,22 @@
         const scoreRangeSection = document.getElementById('score_range_section');
         const labelsSection = document.getElementById('labels_section');
 
+        // Reset SEMUA
         scoringTypeSection.style.display = 'none';
         scoreRangeSection.style.display = 'none';
         labelsSection.style.display = 'none';
+        document.getElementById('labels_container').innerHTML = '';
 
-        if (fwType === 'binary') {
-            generateBinaryLabels();
-            labelsSection.style.display = 'block';
-        } else if (fwType === 'scale') {
-            document.getElementById('score_min').value = 0;
-            document.getElementById('score_max').value = selectedOption.dataset.max || 5;
-            scoreRangeSection.style.display = 'flex';
-            generateScaleLabels();
-            labelsSection.style.display = 'block';
-        } else if (fwType === 'gabungan') {
+        if (fwType === 'gabungan') {
+            // ✅ Gabungan: admin pilih tipe sendiri
             scoringTypeSection.style.display = 'block';
-            // Trigger scoring type change kalau sudah ada value
+            // Trigger scoring type change kalau sudah ada value (saat edit)
             const scoringType = document.getElementById('scoring_type').value;
             if (scoringType) {
                 handleScoringTypeChange();
             }
         }
+        // ISO/COBIT: TIDAK tampilkan apa-apa (pakai default framework)
     }
 
     function handleScoringTypeChange() {
@@ -126,6 +122,7 @@
 
         scoreRangeSection.style.display = 'none';
         labelsSection.style.display = 'none';
+        document.getElementById('labels_container').innerHTML = '';
 
         if (scoringType === 'biner') {
             generateBinaryLabels();
@@ -149,8 +146,7 @@
         container.innerHTML = `
         <div class="alert alert-light border small mb-3">
             <i class="bi bi-info-circle me-1"></i>
-            <strong>Tipe Biner:</strong> Admin bebas menentukan label untuk nilai <code>1</code> dan <code>0</code>. 
-            Tidak harus "Ya/Tidak" — bisa "Sesuai/Tidak Sesuai", "Terlaksana/Belum", dll.
+            <strong>Tipe Biner:</strong> Admin bebas menentukan label untuk nilai <code>1</code> dan <code>0</code>.
         </div>
         <div class="row g-3">
             <div class="col-md-6">
@@ -158,7 +154,7 @@
                     <strong class="text-success">Nilai = 1</strong>
                     <input type="text" name="labels[1]" class="form-control mt-2" 
                            value="${label1}" 
-                           placeholder="Ketik label, contoh: Sesuai / Ya / Terlaksana" required>
+                           placeholder="Ketik label" required>
                 </div>
             </div>
             <div class="col-md-6">
@@ -166,7 +162,7 @@
                     <strong class="text-danger">Nilai = 0</strong>
                     <input type="text" name="labels[0]" class="form-control mt-2" 
                            value="${label0}" 
-                           placeholder="Ketik label, contoh: Tidak Sesuai / Tidak / Belum" required>
+                           placeholder="Ketik label" required>
                 </div>
             </div>
         </div>
@@ -185,7 +181,7 @@
 
         let html = '<div class="row g-2">';
         for (let i = min; i <= max; i++) {
-            const existingLabel = existingLabels[i] || `Level ${i}`;
+            const existingLabel = existingLabels[i] || (i === min ? 'Belum Ada' : (i === max ? 'Optimal' : `Level ${i}`));
             html += `
             <div class="col-md-4 mb-2">
                 <label class="small fw-bold">Label untuk nilai ${i}:</label>
