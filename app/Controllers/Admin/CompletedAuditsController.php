@@ -77,6 +77,11 @@ class CompletedAuditsController extends BaseController
             ->join('audit_questions aq', 'aq.id = aqa.question_id')
             ->where('aqa.audit_id', $id)
             ->orderBy('aq.clause_code', 'ASC')->get()->getResult();
+        foreach ($assignedQuestions as $q) {
+            $q->evidence_files = !empty($q->evidence_filename)
+                ? parse_evidence($q->evidence_filename)
+                : [];
+        }
 
         $findings = $db->table('temuans t')
             ->select('t.*, aq.clause_code')
@@ -87,13 +92,20 @@ class CompletedAuditsController extends BaseController
         $fw = $db->table('frameworks')->where('nama', $audit->framework)->get()->getRow();
         $isBinary = $fw && $fw->scoring_type === 'binary';
 
+        $fwIsCombo = ($fw && $fw->scoring_type === 'gabungan');
+        $finalScoreBinary = $audit->final_score_binary ?? null;
+        $finalScoreMaturity = $audit->final_score_maturity ?? null;
+
         return view('admin/completed_audits/detail', [
             'title'             => 'Detail Audit - Sistem Audit IT POLBAN',
             'page_title'        => 'Detail Audit: ' . $audit->title,
             'audit'             => $audit,
             'assignedQuestions' => $assignedQuestions,
             'findings'          => $findings,
-            'isBinary'          => $isBinary
+            'isBinary'          => $isBinary,
+            'fwIsCombo'         => $fwIsCombo,
+            'finalScoreBinary'  => $finalScoreBinary,
+            'finalScoreMaturity' => $finalScoreMaturity
         ]);
     }
 

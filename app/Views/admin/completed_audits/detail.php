@@ -15,7 +15,8 @@
         .sidebar,
         .top-header,
         nav,
-        .btn-close {
+        .btn-close,
+        .btn-preview-evidence {
             display: none !important;
         }
 
@@ -137,9 +138,31 @@
                 <div class="col-md-6"><small class="text-muted d-block">Tanggal Selesai</small><strong><?= date('d M Y', strtotime($audit->updated_at)) ?></strong></div>
             </div>
 
-            <div class="mt-4 p-3 text-center text-white" style="background: var(--primary-navy); border-radius: 8px;">
-                <h6 class="mb-2 opacity-75">SKOR AKHIR AUDIT</h6>
-                <h1 class="display-4 fw-bold mb-0"><?= $isBinary ? round($audit->final_score) . '%' : number_format($audit->final_score, 2) ?></h1>
+            <div class="mt-4 p-4 text-center text-white" style="background: var(--primary-navy); border-radius: 8px;">
+                <h6 class="mb-3 opacity-75 text-uppercase">Skor Akhir Audit</h6>
+                <?php if (!empty($fwIsCombo)): ?>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <h3 class="fw-bold mb-1"><?= number_format($finalScoreBinary ?? 0, 1) ?>%</h3>
+                            <small class="opacity-75">Kepatuhan (Biner)</small>
+                        </div>
+                        <div class="col-md-4">
+                            <h3 class="fw-bold mb-1"><?= number_format($finalScoreMaturity ?? 0, 1) ?>%</h3>
+                            <small class="opacity-75">Kematangan (Skala)</small>
+                        </div>
+                        <div class="col-md-4">
+                            <h3 class="fw-bold mb-1"><?= number_format($audit->final_score ?? 0, 2) ?></h3>
+                            <small class="opacity-75">Gabungan (50/50)</small>
+                        </div>
+                    </div>
+                    <p class="mb-0 opacity-75">Gabungan: <?= number_format($finalScoreBinary ?? 0, 1) ?>% Kepatuhan + <?= number_format($finalScoreMaturity ?? 0, 1) ?>% Kematangan</p>
+                <?php elseif ($isBinary): ?>
+                    <h1 class="display-4 fw-bold mb-2"><?= round($audit->final_score ?? 0) ?>%</h1>
+                    <small class="opacity-75">Tingkat Kepatuhan (Compliance Rate)</small>
+                <?php else: ?>
+                    <h1 class="display-4 fw-bold mb-2"><?= number_format($audit->final_score ?? 0, 2) ?></h1>
+                    <small class="opacity-75">Rata-rata Tingkat Kematangan</small>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -165,6 +188,44 @@
                                         <div class="bg-light p-3 rounded mb-2">
                                             <small class="text-primary fw-bold">Jawaban Auditee:</small>
                                             <p class="mb-0 small mt-1"><?= nl2br(esc($q->answer)) ?></p>
+
+                                            <!-- ✅ BARU: Bukti Pendukung -->
+                                            <?php if (!empty($q->evidence_files)): ?>
+                                                <div class="mt-2">
+                                                    <small class="text-success fw-bold d-block mb-1">
+                                                        <i class="bi bi-paperclip me-1"></i> Bukti Pendukung (<?= count($q->evidence_files) ?> File):
+                                                    </small>
+                                                    <?php foreach ($q->evidence_files as $fileName):
+                                                        if (empty($fileName)) continue;
+                                                        $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+                                                        $isImage = in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp']);
+                                                        $isPDF = ($ext === 'pdf');
+                                                        $fileUrl = base_url('uploads/evidence/' . $fileName);
+                                                    ?>
+                                                        <div class="d-flex align-items-center gap-2 p-2 bg-white rounded border mb-1">
+                                                            <?php if ($isImage): ?>
+                                                                <i class="bi bi-image text-primary"></i>
+                                                            <?php elseif ($isPDF): ?>
+                                                                <i class="bi bi-file-pdf text-danger"></i>
+                                                            <?php else: ?>
+                                                                <i class="bi bi-file-earmark text-secondary"></i>
+                                                            <?php endif; ?>
+                                                            <span class="small mb-0" title="<?= esc($fileName) ?>">
+                                                                <?= esc($fileName) ?>
+                                                            </span>
+                                                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-preview-evidence"
+                                                                onclick="showEvidencePreview('<?= $fileUrl ?>', '<?= esc($fileName) ?>', '<?= $isPDF ? 'pdf' : ($isImage ? 'image' : 'file') ?>')">
+                                                                <i class="bi bi-eye me-1"></i>Preview
+                                                            </button>
+                                                        </div>
+                                                    <?php endforeach; ?>
+                                                    <?php if (!empty($q->evidence_uploaded_at)): ?>
+                                                        <small class="text-muted">
+                                                            <i class="bi bi-clock me-1"></i>Diupload: <?= date('d M Y H:i', strtotime($q->evidence_uploaded_at)) ?>
+                                                        </small>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php endif; ?>
                                         </div>
                                     <?php endif; ?>
                                 </div>
@@ -301,6 +362,69 @@
                 btn.disabled = false;
             });
     }
+</script>
+
+<!-- Modal Preview Bukti -->
+<div class="modal fade" id="evidencePreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title" id="evidencePreviewTitle">Preview Bukti</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0 bg-dark d-flex justify-content-center align-items-center" style="min-height: 80vh;">
+                <img id="evidencePreviewImg" src="" class="img-fluid p-3" style="max-height: 80vh; display: none;">
+                <iframe id="evidencePreviewPdf" src="" style="width: 100%; height: 80vh; border: none; display: none;"></iframe>
+                <div id="evidencePreviewFallback" class="text-white p-4 text-center" style="display: none;">
+                    <i class="bi bi-file-earmark display-4"></i>
+                    <p class="mt-3">File tidak dapat di-preview. Silakan download untuk melihat.</p>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <a id="evidenceDownloadBtn" href="#" class="btn btn-primary" download>
+                    <i class="bi bi-download me-1"></i>Download File
+                </a>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function showEvidencePreview(url, filename, type) {
+        document.getElementById('evidencePreviewTitle').innerText = filename;
+        document.getElementById('evidenceDownloadBtn').href = url;
+        document.getElementById('evidenceDownloadBtn').download = filename;
+
+        const imgEl = document.getElementById('evidencePreviewImg');
+        const pdfEl = document.getElementById('evidencePreviewPdf');
+        const fallbackEl = document.getElementById('evidencePreviewFallback');
+
+        imgEl.style.display = 'none';
+        pdfEl.style.display = 'none';
+        fallbackEl.style.display = 'none';
+        imgEl.src = '';
+        pdfEl.src = '';
+
+        const cacheBuster = '?t=' + new Date().getTime();
+
+        if (type === 'image') {
+            imgEl.style.display = 'block';
+            imgEl.src = url + cacheBuster;
+        } else if (type === 'pdf') {
+            pdfEl.style.display = 'block';
+            pdfEl.src = url + cacheBuster;
+        } else {
+            fallbackEl.style.display = 'block';
+        }
+
+        new bootstrap.Modal(document.getElementById('evidencePreviewModal')).show();
+    }
+
+    document.getElementById('evidencePreviewModal').addEventListener('hidden.bs.modal', function() {
+        document.getElementById('evidencePreviewImg').src = '';
+        document.getElementById('evidencePreviewPdf').src = '';
+    });
 </script>
 
 <?= $this->endSection() ?>
