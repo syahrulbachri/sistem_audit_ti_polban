@@ -1,0 +1,42 @@
+services:
+  app:
+    build: .
+    container_name: audit-app
+    ports:
+      - "8099:80"
+    env_file: .env.docker
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads:/var/www/html/writable/uploads # upload di writable
+      - public_uploads:/var/www/html/public/uploads # bukti perbaikan
+    restart: unless-stopped
+
+  db:
+    image: mariadb:10.11
+    container_name: audit-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: db_audit_it_polban
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./docker/db:/docker-entrypoint-initdb.d # init.sql otomatis di-import saat pertama kali
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+  phpmyadmin: # opsional, hapus jika tidak perlu
+    image: phpmyadmin
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: db
+    depends_on: [db]
+
+volumes:
+  dbdata:
+  uploads:
+  public_uploads:

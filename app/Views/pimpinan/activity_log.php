@@ -101,7 +101,7 @@
 
     .filter-row {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(5, 1fr);
         gap: 16px;
         align-items: end;
     }
@@ -171,6 +171,47 @@
         background: #1e2860;
         transform: translateY(-1px);
         box-shadow: 0 4px 8px rgba(39, 50, 114, 0.3);
+    }
+
+
+    /* Tombol Reset Filter / Tanpa Filter (sama seperti Daftar LHA) */
+    .btn-reset-filter,
+    .btn-clean-state {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 42px;
+        padding: 0 20px;
+        border-radius: 8px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-decoration: none;
+        width: 100%;
+    }
+
+    .btn-reset-filter {
+        background-color: #f57e20;
+        color: #ffffff;
+        border: 1px solid #f57e20;
+        box-shadow: 0 2px 4px rgba(245, 126, 32, 0.2);
+        transition: all 0.2s ease;
+    }
+
+    .btn-reset-filter:hover {
+        background-color: #d96a15;
+        border-color: #d96a15;
+        color: #ffffff;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(245, 126, 32, 0.3);
+    }
+
+    .btn-clean-state {
+        background-color: #e8f5e9;
+        color: #2e7d32;
+        border: 1px solid #a5d6a7;
+        cursor: default;
+        opacity: 1;
     }
 
     /* Table Card */
@@ -260,6 +301,32 @@
     .badge-action.export {
         background: #DBEAFE;
         color: #1E40AF;
+    }
+
+    .badge-action.download {
+        background: #FEF3C7;
+        color: #92400E;
+    }
+
+    .btn-lihat-bukti {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 6px;
+        border: 1px solid #1E40AF;
+        background: #FFFFFF;
+        color: #1E40AF;
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-decoration: none;
+        white-space: nowrap;
+        transition: all 0.2s ease;
+    }
+
+    .btn-lihat-bukti:hover {
+        background: #1E40AF;
+        color: #FFFFFF;
     }
 
     /* Table Name Badge */
@@ -367,15 +434,35 @@
         <div class="filter-title">
             Filter Riwayat Aktivitas
         </div>
-        <form method="GET" action="/pimpinan/activity-logs">
+        <?php $filterAktif = ($filterDateFrom !== '' || $filterDateTo !== '' || $filterAction !== ''); ?>
+        <form method="GET" action="/pimpinan/activity-logs" id="filterForm">
             <div class="filter-row">
+                <!-- Periode: terkunci ke periode yang sedang dibuka (hanya informasi, bukan filter) -->
+                <div class="filter-group">
+                    <label class="filter-label">Periode</label>
+                    <?php
+                    $pScope = periode_scope();
+                    $pLabel = $pScope
+                        ? $pScope['nama_periode'] . (periode_arsip() ? ' (Arsip)' : '')
+                        : 'Belum ada periode berjalan';
+                    $pTitle = $pScope
+                        ? $pLabel . ' - ' . date('j M Y', strtotime($pScope['tanggal_mulai'])) . ' s/d ' . date('j M Y', strtotime($pScope['tanggal_selesai']))
+                        : $pLabel;
+                    ?>
+                    <input type="text" id="periodeInfo" class="filter-input"
+                        value="<?= esc($pLabel) ?>" title="<?= esc($pTitle) ?>"
+                        aria-label="Periode yang sedang dibuka" readonly tabindex="-1"
+                        style="background-color:#F8FAFC;cursor:default;text-overflow:ellipsis;">
+                </div>
                 <div class="filter-group">
                     <label class="filter-label">Dari Tanggal</label>
-                    <input type="date" name="date_from" class="filter-input" value="<?= esc((string) $filterDateFrom) ?>">
+                    <input type="date" name="date_from" class="filter-input" value="<?= esc((string) $filterDateFrom) ?>"
+                        <?= $filterDateTo !== '' ? 'max="' . esc((string) $filterDateTo) . '"' : '' ?>>
                 </div>
                 <div class="filter-group">
                     <label class="filter-label">Sampai Tanggal</label>
-                    <input type="date" name="date_to" class="filter-input" value="<?= esc((string) $filterDateTo) ?>">
+                    <input type="date" name="date_to" class="filter-input" value="<?= esc((string) $filterDateTo) ?>"
+                        <?= $filterDateFrom !== '' ? 'min="' . esc((string) $filterDateFrom) . '"' : '' ?>>
                 </div>
                 <div class="filter-group">
                     <label class="filter-label">Jenis Aksi</label>
@@ -390,9 +477,15 @@
                 </div>
                 <div class="filter-group">
                     <label class="filter-label" style="visibility: hidden;">Aksi</label>
-                    <button type="submit" class="btn-filter">
-                        🔍 Filter
-                    </button>
+                    <?php if ($filterAktif): ?>
+                        <a href="/pimpinan/activity-logs" class="btn-reset-filter">
+                            <i class="bi bi-x-circle-fill"></i>Reset Filter
+                        </a>
+                    <?php else: ?>
+                        <button type="button" class="btn-clean-state" disabled>
+                            <i class="bi bi-check-circle-fill"></i>Tanpa Filter
+                        </button>
+                    <?php endif; ?>
                 </div>
             </div>
         </form>
@@ -412,11 +505,12 @@
                 <thead>
                     <tr>
                         <th style="width: 5%;">#</th>
-                        <th style="width: 15%;">Waktu</th>
+                        <th style="width: 13%;">Waktu</th>
                         <th style="width: 12%;">Aksi</th>
                         <th style="width: 10%;">Tabel</th>
-                        <th style="width: 33%;">Deskripsi Aktivitas</th>
-                        <th style="width: 25%;">IP & Browser</th>
+                        <th style="width: 30%;">Deskripsi Aktivitas</th>
+                        <th style="width: 12%;">Bukti</th>
+                        <th style="width: 18%;">IP & Browser</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -427,12 +521,14 @@
                                 'LOGIN' => 'login',
                                 'LOGOUT' => 'logout',
                                 'EXPORT' => 'export',
+                                'DOWNLOAD' => 'download',
                                 default => ''
                             };
                             $actionIcon = match ($log['action']) {
                                 'LOGIN' => '🔐',
                                 'LOGOUT' => '🚪',
                                 'EXPORT' => '🖨️',
+                                'DOWNLOAD' => '⬇️',
                                 default => '📝'
                             };
                         ?>
@@ -457,6 +553,15 @@
                                     </div>
                                 </td>
                                 <td>
+                                    <?php if (!empty($log['bukti_url'])): ?>
+                                        <a href="<?= esc($log['bukti_url'], 'attr') ?>" class="btn-lihat-bukti">
+                                            <i class="bi bi-box-arrow-up-right"></i>Lihat Bukti
+                                        </a>
+                                    <?php else: ?>
+                                        <span style="color: var(--gray-600);">-</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
                                     <div class="ip-browser">
                                         <div class="ip">️ <?= esc($log['ip_address']) ?></div>
                                         <div class="browser"> <?= esc($log['user_agent']) ?></div>
@@ -466,7 +571,7 @@
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="6">
+                            <td colspan="7">
                                 <div class="empty-state">
                                     <div class="empty-state-icon">📭</div>
                                     <div class="empty-state-title">Tidak Ada Aktivitas</div>
@@ -488,12 +593,25 @@
         <div class="info-banner-content">
             <div class="info-banner-title">Informasi Log Aktivitas</div>
             <p class="info-banner-text">
-                Halaman ini hanya menampilkan aktivitas <strong>Login</strong>, <strong>Logout</strong>, dan <strong>Export/Print</strong>
+                Halaman ini hanya menampilkan aktivitas <strong>Login</strong>, <strong>Logout</strong>, dan <strong>Export/Print</strong>, serta <strong>Download</strong> bukti
                 yang dilakukan oleh user Pimpinan. User Pimpinan hanya memiliki akses read-only terhadap data audit,
                 sehingga tidak ada aksi modifikasi data yang dicatat.
             </p>
         </div>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var form = document.getElementById('filterForm');
+        if (!form) return;
+        // Filter langsung diterapkan saat tanggal / jenis aksi diubah
+        form.querySelectorAll('input[type="date"], select').forEach(function(el) {
+            el.addEventListener('change', function() {
+                form.submit();
+            });
+        });
+    });
+</script>
 
 <?= $this->endSection() ?>

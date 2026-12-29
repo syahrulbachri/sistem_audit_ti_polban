@@ -108,24 +108,25 @@ $routes->get('auditee/revisi/(:num)', 'Auditee\FillAuditeeController::revisi/$1'
 // Rute untuk menyimpan revisi (POST form)
 $routes->post('auditee/revisi/save/(:num)', 'Auditee\FillAuditeeController::saveRevisi/$1');
 
-// ====================================================================
-// PIMPINAN ROUTES (Sudah digabung menjadi 1 block agar tidak duplikat)
-// ====================================================================
+// =====================================================================
+// PIMPINAN
+// =====================================================================
 $routes->group('pimpinan', function ($routes) {
     $routes->get('dashboard', 'Pimpinan\DashboardPimpinanController::index');
+
+    // Profil
     $routes->get('profile', 'Pimpinan\PimpinanProfileController::index');
-    $routes->get('profile/edit', 'Pimpinan\PimpinanProfileController::edit');
-    $routes->post('profile/update-identity', 'Pimpinan\PimpinanProfileController::updateIdentity');
     $routes->post('profile/update', 'Pimpinan\PimpinanProfileController::update');
 
-    $routes->get('daftar_lha', 'Pimpinan\MonitoringLHAController::index');
+    // LHA
     $routes->get('lha', 'Pimpinan\LhaController::index');
     $routes->get('lha/review/(:segment)', 'Pimpinan\LhaController::review/$1');
     $routes->get('lha/detail/(:segment)', 'Pimpinan\LhaController::detail/$1');
-    $routes->get('lha_detail/(:num)', 'Pimpinan\MonitoringLHAController::detail/$1');
-    $routes->get('lha/download-evidence/(:num)', 'Pimpinan\LhaController::downloadEvidence/$1');
     $routes->post('lha/decide/(:segment)', 'Pimpinan\LhaController::decide/$1');
+    $routes->get('lha/view-evidence/(:num)', 'Pimpinan\LhaController::viewEvidence/$1');
+    $routes->get('lha/download-evidence/(:num)', 'Pimpinan\LhaController::downloadEvidence/$1');
 
+    // Monitoring RTL & bukti
     $routes->get('rtl', 'Pimpinan\RtlController::index');
     $routes->get('rtl/detail/(:segment)', 'Pimpinan\RtlController::detail/$1');
     $routes->get('rtl/view-bukti/(:num)', 'Pimpinan\RtlController::viewBukti/$1');
@@ -133,19 +134,46 @@ $routes->group('pimpinan', function ($routes) {
     $routes->get('rtl/view-jawaban/(:num)', 'Pimpinan\RtlController::viewJawaban/$1');
     $routes->get('rtl/download-jawaban/(:num)', 'Pimpinan\RtlController::downloadJawaban/$1');
 
+    // Kinerja Auditee (tren skor per periode)
+    $routes->get('kinerja-auditee', 'Pimpinan\KinerjaAuditeeController::index');
+    $routes->get('kinerja-auditee/(:num)', 'Pimpinan\KinerjaAuditeeController::detail/$1');
+
+    // Arsip & log aktivitas
     $routes->get('arsip', 'Pimpinan\ArsipController::index');
+
+    // Arsip Periode (baru)
+    $routes->get('arsip-periode', 'Pimpinan\DashboardPimpinanController::arsipPeriode');
+    $routes->get('arsip-periode/(:num)', 'Pimpinan\DashboardPimpinanController::arsipPeriodeDetail/$1');
+    $routes->get('arsip-periode/kembali', 'Pimpinan\DashboardPimpinanController::kembaliKePeriodeSaatIni');
+
     $routes->get('activity-logs', 'Pimpinan\ActivityLogController::index');
+    $routes->get('activity-logs/buka-bukti/(:num)', 'Pimpinan\ActivityLogController::bukaBukti/$1');
 });
 
-// ====================================================================
-// ROUTE KHUSUS: PREVIEW FILE BUKTI PERBAIKAN (PDF & GAMBAR)
-// ====================================================================
-// Route untuk akses file bukti perbaikan - PERBAIKAN FINAL (COMPATIBLE CI4)
-$routes->get('uploads/bukti_perbaikan/(:any)', function (string $filename) {
-    $filename = urldecode($filename);
-    $db = \Config\Database::connect();
+// =====================================================================
+// AKSES FILE BUKTI PERBAIKAN
+// Cari berdasarkan nama asli di DB -> file fisik -> BLOB -> fallback ekstensi
+// =====================================================================
+$routes->get('uploads/bukti_perbaikan/(:any)', function (string $filename): \CodeIgniter\HTTP\ResponseInterface {
+    // Decode (spasi / karakter khusus) + buang path agar tidak bisa ../ traversal
+    $filename = basename(urldecode($filename));
 
-    // LANGKAH 1: Cari di tabel audit_question_assignments
+    // Helper: bungkus isi file menjadi response inline (tanpa header()/exit)
+    $kirim = static function (string $isi, string $mime, string $nama): \CodeIgniter\HTTP\ResponseInterface {
+        $namaAman = preg_replace('/["\r\n]/', '', $nama);
+
+        return service('response')
+            ->setStatusCode(200)
+            ->setHeader('Content-Type', $mime)
+            ->setHeader('Content-Disposition', 'inline; filename="' . $namaAman . '"')
+            ->setHeader('Content-Length', (string) strlen($isi))
+            ->setBody($isi);
+    };
+
+    $folder = FCPATH . 'uploads/bukti_perbaikan/';
+    $db     = \Config\Database::connect();
+
+    // LANGKAH 1: Cari di audit_question_assignments (file revisi)
     $fileData = $db->table('audit_question_assignments')
         ->select('evidence_file, evidence_filename')
         ->where('evidence_filename', $filename)
@@ -153,35 +181,41 @@ $routes->get('uploads/bukti_perbaikan/(:any)', function (string $filename) {
 
     // LANGKAH 2: Jika tidak ada di assignments, cari di folder dengan nama asli
     if (!$fileData) {
-        $filePath = FCPATH . 'uploads/bukti_perbaikan/' . $filename;
-        if (file_exists($filePath)) {
-            // Gunakan response download CI4 dengan inline = true untuk preview
-            return $this->response->download($filename, true)->setFilePath($filePath);
+        $filePath = $folder . $filename;
+        if (is_file($filePath)) {
+            return $kirim(
+                (string) file_get_contents($filePath),
+                mime_content_type($filePath) ?: 'application/octet-stream',
+                $filename
+            );
         }
     }
 
-    // LANGKAH 3: Jika ada di database sebagai BLOB
+    // LANGKAH 3: Jika ada di database sebagai BLOB, sajikan langsung dari database
     if ($fileData && !empty($fileData->evidence_file)) {
-        $response = service('response');
-        $response->setBody($fileData->evidence_file);
-        $response->setContentType(mime_content_type($fileData->evidence_filename));
-        $response->setHeader('Content-Disposition', 'inline; filename="' . $fileData->evidence_filename . '"');
-        return $response;
+        // Deteksi tipe dari isi BLOB (sebelumnya memakai mime_content_type() pada nama file, yang tidak valid)
+        $mimeType = (new \finfo(FILEINFO_MIME_TYPE))->buffer($fileData->evidence_file) ?: 'application/octet-stream';
+
+        return $kirim($fileData->evidence_file, $mimeType, (string) $fileData->evidence_filename);
     }
 
-    // LANGKAH 4: Cari di folder uploads dengan pattern matching
-    $folder = FCPATH . 'uploads/bukti_perbaikan/';
-    $files = glob($folder . '*');
-    $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-    $matchingFiles = array_filter($files, function ($f) use ($ext) {
-        return strtolower(pathinfo($f, PATHINFO_EXTENSION)) === $ext;
-    });
+    // LANGKAH 4: Cari di folder dengan pencocokan ekstensi (nama acak getRandomName())
+    $files = glob($folder . '*') ?: [];
+    $ext   = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
 
+    $matchingFiles = array_values(array_filter($files, static function ($f) use ($ext) {
+        return strtolower(pathinfo($f, PATHINFO_EXTENSION)) === $ext;
+    }));
+
+    // Jika hanya ada 1 file dengan ekstensi tersebut, gunakan itu
     if (count($matchingFiles) === 1) {
-        $filePath = array_values($matchingFiles)[0];
-        $originalName = $filename;
-        // Gunakan response download CI4
-        return $this->response->download($originalName, true)->setFilePath($filePath);
+        $filePath = $matchingFiles[0];
+
+        return $kirim(
+            (string) file_get_contents($filePath),
+            mime_content_type($filePath) ?: 'application/octet-stream',
+            $filename
+        );
     }
 
     // File tidak ditemukan

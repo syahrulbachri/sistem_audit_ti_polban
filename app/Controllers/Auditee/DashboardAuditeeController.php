@@ -23,6 +23,7 @@ class DashboardAuditeeController extends BaseController
             ->join('audit_question_assignments as aqa', 'aqa.audit_id = audits.id', 'left')
             ->where('audits.auditee_id', $userId)
             ->where('audits.status !=', 'selesai')
+            ->where('temuans.status !=', 'Closed')
             ->groupBy('audits.id')
             ->orderBy('audits.deadline', 'ASC')
             ->get()->getResult();
@@ -250,6 +251,7 @@ class DashboardAuditeeController extends BaseController
                 ->select('temuans.id, aqa.auditee_revisi_sent_at')
                 ->join('audit_question_assignments as aqa', 'aqa.question_id = temuans.question_id AND aqa.audit_id = temuans.audit_id', 'left')
                 ->where('temuans.audit_id', $a->id)
+                ->where('temuans.status !=', 'Closed')
                 ->get()->getResult();
 
             $revisi = 0;
