@@ -103,3 +103,15 @@ if (!function_exists('file_icon_info')) {
         return [$icon, $color, $isImage, $ext];
     }
 }
+if (!function_exists('validasi_ukuran_file')) {
+    /**
+     * Mengecek apakah ukuran file melebihi batas 5 MB.
+     * @param int $ukuran_bytes Ukuran file dalam bytes.
+     * @return bool True jika aman (<= 5MB), False jika ditolak (> 5MB).
+     */
+    function validasi_ukuran_file($ukuran_bytes)
+    {
+        $batas_max_bytes = 5 * 1024 * 1024; // 5 MB dikonversi ke bytes
+        return $ukuran_bytes <= $batas_max_bytes;
+    }
+}
