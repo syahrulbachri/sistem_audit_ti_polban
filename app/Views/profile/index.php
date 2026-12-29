@@ -1,5 +1,16 @@
 <?= $this->extend('layouts/main') ?>
 
+<?= $this->section('page_header') ?>
+<div>
+    <h4 class="mb-0" style="font-size: 1.1rem; font-weight: 700; color: var(--primary-navy); margin: 0;">
+        PROFIL SAYA
+    </h4>
+    <small style="font-size: 0.8rem; color: #6c757d;">
+        Kelola Informasi Akun dan Foto Profil Anda
+    </small>
+</div>
+<?= $this->endSection() ?>
+
 <?= $this->section('content') ?>
 <style>
     .profile-header-banner {
@@ -113,8 +124,6 @@
         color: #fff;
     }
 </style>
-
-<h4 class="fw-bold mb-4" style="color: var(--primary-navy);"><?= $page_title ?></h4>
 
 <?php if (session()->getFlashdata('success')): ?>
     <div class="alert alert-success alert-dismissible fade show">

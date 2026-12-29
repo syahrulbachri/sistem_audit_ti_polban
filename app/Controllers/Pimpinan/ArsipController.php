@@ -20,21 +20,13 @@ class ArsipController extends BaseController
         $filterAuditee = (string) ($this->request->getGet('auditee') ?? '');
 
         // ==========================================================
-        // PERIODE AKTIF
+        // PERIODE YANG DIPANTAU
+        // Arsip periode (mode arsip) atau periode berjalan. -1 = tidak ada -> kosong.
         // ==========================================================
-        $currentYear = (int) date('Y');
-        $currentMonth = (int) date('m');
-        $currentPeriodeLabel = ($currentMonth >= 8)
-            ? 'Semester Ganjil ' . $currentYear . '/' . ($currentYear + 1)
-            : 'Semester Genap ' . ($currentYear - 1) . '/' . $currentYear;
-
-        $periodeAktifRow = $db->table('periodes')
-            ->select('id, nama_periode')
-            ->like('nama_periode', $currentPeriodeLabel)
-            ->get()->getRow();
-
-        $periodeAktifId = $periodeAktifRow ? (int) $periodeAktifRow->id : null;
-        $periodeAktifNama = $periodeAktifRow ? (string) $periodeAktifRow->nama_periode : $currentPeriodeLabel;
+        $scope            = periode_scope();
+        $periodeAktifId   = $scope ? (int) $scope['id'] : null;
+        $periodeAktifNama = $scope ? (string) $scope['nama_periode'] : 'Belum ada periode berjalan';
+        $filterPeriode    = (string) periode_scope_id(); // paksa, abaikan ?periode= dari URL
 
         // ==========================================================
         // DROPDOWN FILTER
@@ -43,6 +35,11 @@ class ArsipController extends BaseController
             ->select('id, nama_periode')
             ->orderBy('nama_periode', 'DESC')
             ->get()->getResult();
+
+        $periodes = array_values(array_filter(
+            $periodes,
+            static fn($p) => (int) $p->id === periode_scope_id()
+        ));
 
         $frameworks = $db->table('audits')
             ->distinct()
@@ -128,6 +125,9 @@ class ArsipController extends BaseController
         $card1Total = $periodeAktifId
             ? (int) $db->query($sqlCountPeriode, [$periodeAktifId])->getRow()->total
             : 0;
+
+        // Total arsip ikut dibatasi ke periode yang dipantau
+        $card3Total = $card1Total;
 
         $card4Total = (int) $db->table('periodes')->countAllResults();
 

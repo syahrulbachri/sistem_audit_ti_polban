@@ -525,17 +525,22 @@
                     </select>
                 </div>
 
-                <!-- Periode -->
+                <!-- Periode: terkunci ke periode yang sedang dibuka (hanya informasi, bukan filter) -->
                 <div class="col-lg-2">
                     <label class="filter-label mb-1">Periode:</label>
-                    <select name="periode" class="filter-select" id="filterPeriode">
-                        <option value="">Semua Periode</option>
-                        <?php foreach ($periodes as $p): ?>
-                            <option value="<?= (int) ($p->id ?? 0) ?>" <?= ($filterPeriode ?? '') == $p->id ? 'selected' : '' ?>>
-                                <?= esc((string) ($p->nama_periode ?? '')) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?php
+                    $pScope = periode_scope();
+                    $pLabel = $pScope
+                        ? $pScope['nama_periode'] . (periode_arsip() ? ' (Arsip)' : '')
+                        : 'Belum ada periode berjalan';
+                    $pTitle = $pScope
+                        ? $pLabel . ' - ' . date('j M Y', strtotime($pScope['tanggal_mulai'])) . ' s/d ' . date('j M Y', strtotime($pScope['tanggal_selesai']))
+                        : $pLabel;
+                    ?>
+                    <input type="text" id="periodeInfo" class="filter-input"
+                        value="<?= esc($pLabel) ?>" title="<?= esc($pTitle) ?>"
+                        aria-label="Periode yang sedang dibuka" readonly tabindex="-1"
+                        style="background-color:#F8FAFC;cursor:default;text-overflow:ellipsis;">
                 </div>
 
                 <!-- Auditee/Unit -->
@@ -578,7 +583,7 @@
                 <!-- Reset Button -->
                 <div class="col-lg-1">
                     <label class="filter-label mb-1" style="visibility: hidden;">Aksi</label>
-                    <a href="/pimpinan/rtl" class="btn-reset-filter <?= (!empty($search) || !empty($filterFramework) || !empty($filterPeriode) || !empty($filterAuditee) || !empty($filterRisiko) || !empty($filterStatus)) ? 'active' : '' ?>" style="width: 100%; padding: 8px 6px; font-size: 0.75rem;">
+                    <a href="/pimpinan/rtl" class="btn-reset-filter <?= (!empty($search) || !empty($filterFramework) || !empty($filterAuditee) || !empty($filterRisiko) || !empty($filterStatus)) ? 'active' : '' ?>" style="width: 100%; padding: 8px 6px; font-size: 0.75rem;">
                         ✓ Reset
                     </a>
                 </div>
@@ -637,7 +642,6 @@
         const paginationBtns = document.getElementById('paginationBtns');
         const searchInput = document.getElementById('searchInput');
         const filterFramework = document.getElementById('filterFramework');
-        const filterPeriode = document.getElementById('filterPeriode');
         const filterRisiko = document.getElementById('filterRisiko');
         const filterStatus = document.getElementById('filterStatus');
         const filterAuditee = document.getElementById('filterAuditee'); // BARU
@@ -781,11 +785,6 @@
         // ===== FILTER DROPDOWNS =====
         if (filterFramework) {
             filterFramework.addEventListener('change', function() {
-                this.form.submit();
-            });
-        }
-        if (filterPeriode) {
-            filterPeriode.addEventListener('change', function() {
                 this.form.submit();
             });
         }

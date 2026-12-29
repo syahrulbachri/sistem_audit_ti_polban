@@ -475,16 +475,22 @@
                 <label class="filter-label mb-1">🔍 Cari Arsip:</label>
                 <input type="text" name="search" class="filter-input" placeholder="Ketik judul, auditee, framework, periode, atau skor..." id="searchInput">
             </div>
+            <!-- Periode: terkunci ke periode yang sedang dibuka (hanya informasi, bukan filter) -->
             <div class="col-lg-2">
                 <label class="filter-label mb-1">Periode:</label>
-                <select name="periode" class="filter-select" id="filterPeriode">
-                    <option value="">Semua Periode</option>
-                    <?php foreach ($periodes as $p): ?>
-                        <option value="<?= (int) $p->id ?>" <?= (string) $filterPeriode === (string) $p->id ? 'selected' : '' ?>>
-                            <?= esc((string) $p->nama_periode) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
+                <?php
+                $pScope = periode_scope();
+                $pLabel = $pScope
+                    ? $pScope['nama_periode'] . (periode_arsip() ? ' (Arsip)' : '')
+                    : 'Belum ada periode berjalan';
+                $pTitle = $pScope
+                    ? $pLabel . ' - ' . date('j M Y', strtotime($pScope['tanggal_mulai'])) . ' s/d ' . date('j M Y', strtotime($pScope['tanggal_selesai']))
+                    : $pLabel;
+                ?>
+                <input type="text" id="periodeInfo" class="filter-input"
+                    value="<?= esc($pLabel) ?>" title="<?= esc($pTitle) ?>"
+                    aria-label="Periode yang sedang dibuka" readonly tabindex="-1"
+                    style="background-color:#F8FAFC;cursor:default;text-overflow:ellipsis;">
             </div>
             <div class="col-lg-2">
                 <label class="filter-label mb-1">Framework:</label>
@@ -509,7 +515,7 @@
                 </select>
             </div>
             <div class="col-lg-3">
-                <a href="/pimpinan/arsip" class="btn-reset-filter <?= (!empty($filterPeriode) || !empty($filterFramework) || !empty($filterAuditee)) ? 'active' : '' ?>">
+                <a href="/pimpinan/arsip" class="btn-reset-filter <?= (!empty($filterFramework) || !empty($filterAuditee)) ? 'active' : '' ?>">
                     🔄 Reset Filter
                 </a>
             </div>
@@ -576,7 +582,6 @@
         const paginationInfo = document.getElementById('paginationInfo');
         const paginationBtns = document.getElementById('paginationBtns');
         const searchInput = document.getElementById('searchInput');
-        const filterPeriode = document.getElementById('filterPeriode');
         const filterFramework = document.getElementById('filterFramework');
         const filterAuditee = document.getElementById('filterAuditee');
 
@@ -697,7 +702,6 @@
         // Apply filters dengan search di semua kolom
         function applyFilters() {
             const searchKeyword = searchInput.value.toLowerCase().trim();
-            const periodeValue = filterPeriode.value;
             const frameworkValue = filterFramework.value;
             const auditeeValue = filterAuditee.value;
 
@@ -713,11 +717,10 @@
                     arsip.tanggal.toLowerCase().includes(searchKeyword);
 
                 // Dropdown filters (server-side applied, tapi kita filter lagi untuk consistency)
-                const matchPeriode = periodeValue === '' || arsip.periode_id == periodeValue;
                 const matchFramework = frameworkValue === '' || arsip.framework === frameworkValue;
                 const matchAuditee = auditeeValue === '' || arsip.auditee_id == auditeeValue;
 
-                return matchSearch && matchPeriode && matchFramework && matchAuditee;
+                return matchSearch && matchFramework && matchAuditee;
             });
 
             currentPage = 1;
@@ -734,10 +737,6 @@
         });
 
         // Dropdown filters (server-side - reload page)
-        filterPeriode.addEventListener('change', function() {
-            this.form.submit();
-        });
-
         filterFramework.addEventListener('change', function() {
             this.form.submit();
         });
