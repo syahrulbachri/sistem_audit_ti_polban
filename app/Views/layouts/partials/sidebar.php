@@ -8,7 +8,7 @@
     <!-- 1. HEADER (Logo) - TETAP DI ATAS -->
     <div class="sidebar-brand">
         <img src="<?= base_url('assets/img/logo-polban.png') ?>" alt="Logo POLBAN">
-        <span>SISTEM AUDIT IT<br>POLBAN</span>
+        <span>AUDIT IT<br>POLBAN</span>
     </div>
 
     <!-- 2. MENU - BISA DI-SCROLL -->

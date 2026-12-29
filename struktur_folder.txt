@@ -1,0 +1,454 @@
+﻿sistem_audit_ti/
+├── app
+│   ├── Cells
+│   │   └── NotificationCell.php
+│   ├── Config
+│   │   ├── Boot
+│   │   │   ├── development.php
+│   │   │   ├── production.php
+│   │   │   └── testing.php
+│   │   ├── App.php
+│   │   ├── Autoload.php
+│   │   ├── Cache.php
+│   │   ├── Constants.php
+│   │   ├── ContentSecurityPolicy.php
+│   │   ├── Cookie.php
+│   │   ├── Cors.php
+│   │   ├── CURLRequest.php
+│   │   ├── Database.php
+│   │   ├── DocTypes.php
+│   │   ├── Email.php
+│   │   ├── Encryption.php
+│   │   ├── Events.php
+│   │   ├── Exceptions.php
+│   │   ├── Feature.php
+│   │   ├── Filters.php
+│   │   ├── ForeignCharacters.php
+│   │   ├── Format.php
+│   │   ├── Generators.php
+│   │   ├── Honeypot.php
+│   │   ├── Hostnames.php
+│   │   ├── Images.php
+│   │   ├── Kint.php
+│   │   ├── Logger.php
+│   │   ├── Migrations.php
+│   │   ├── Mimes.php
+│   │   ├── Modules.php
+│   │   ├── Optimize.php
+│   │   ├── Pager.php
+│   │   ├── Paths.php
+│   │   ├── Publisher.php
+│   │   ├── Routes.php
+│   │   ├── Routing.php
+│   │   ├── Security.php
+│   │   ├── Services.php
+│   │   ├── Session.php
+│   │   ├── Toolbar.php
+│   │   ├── UserAgents.php
+│   │   ├── Validation.php
+│   │   ├── View.php
+│   │   └── WorkerMode.php
+│   ├── Controllers
+│   │   ├── Admin
+│   │   │   ├── ActivityLogController.php
+│   │   │   ├── CompletedAuditsController.php
+│   │   │   ├── DashboardAdminController.php
+│   │   │   ├── FindingsController.php
+│   │   │   ├── FrameworkController.php
+│   │   │   ├── PeriodeController.php
+│   │   │   ├── PlanningController.php
+│   │   │   ├── QuestionTemplateController.php
+│   │   │   └── UserController.php
+│   │   ├── Auditee
+│   │   │   ├── DashboardAuditeeController.php
+│   │   │   ├── FillAuditeeController.php
+│   │   │   ├── RtlAuditeeController.php
+│   │   │   └── TindakLanjutController.php
+│   │   ├── Auditor
+│   │   │   ├── ActivityLogController.php
+│   │   │   ├── AuditListController.php
+│   │   │   ├── DashboardAuditorController.php
+│   │   │   └── MonitoringTemuanController.php
+│   │   ├── Pimpinan
+│   │   │   ├── ActivityLogController.php
+│   │   │   ├── ArsipController.php
+│   │   │   ├── DashboardPimpinanController.php
+│   │   │   ├── LhaController.php
+│   │   │   ├── PimpinanProfileController.php
+│   │   │   └── RtlController.php
+│   │   ├── Auth.php
+│   │   ├── BaseController.php
+│   │   ├── Home.php
+│   │   └── ProfileController.php
+│   ├── Database
+│   │   ├── Migrations
+│   │   │   ├── .gitkeep
+│   │   │   ├── 2026-09-29-065523_AddDraftStatusToPeriodes.php
+│   │   │   ├── 2026-10-06-032651_AddAdminViewedToAudits.php
+│   │   │   ├── 2026-11-10-023613_AddRevisionLogicToAudits.php
+│   │   │   ├── 2026-11-11-063300_AddImproveRequestToAssigments.php
+│   │   │   ├── 2026-11-16-081906_AddRevisiColumnsToAssignments.php
+│   │   │   ├── 2026-11-20-032037_AlterTemuansBuktiPerbaikanLongtext.php
+│   │   │   ├── 2026-11-25-045259_AddAuditeeRevisiSentAt.php
+│   │   │   ├── 2026-11-26-035846_AddImproveRequestSentAt.php
+│   │   │   ├── 2026-11-26-122918_AlterEvidenceFilenameToText.php
+│   │   │   ├── 2026-12-04-065012_AddComboScoringSupport.php
+│   │   │   └── 2026-12-04-073009_FixFrameworkScoringTypeEnum.php
+│   │   └── Seeds
+│   │       └── .gitkeep
+│   ├── Filters
+│   │   └── .gitkeep
+│   ├── Helpers
+│   │   ├── .gitkeep
+│   │   ├── activity_helper.php
+│   │   └── audit_helper.php
+│   ├── Language
+│   │   ├── en
+│   │   │   └── Validation.php
+│   │   └── .gitkeep
+│   ├── Libraries
+│   │   └── .gitkeep
+│   ├── Models
+│   │   └── .gitkeep
+│   ├── ThirdParty
+│   │   └── .gitkeep
+│   ├── Views
+│   │   ├── admin
+│   │   │   ├── activity_logs
+│   │   │   │   └── index.php
+│   │   │   ├── completed_audits
+│   │   │   │   ├── detail.php
+│   │   │   │   └── index.php
+│   │   │   ├── findings
+│   │   │   │   ├── detail.php
+│   │   │   │   └── index.php
+│   │   │   ├── frameworks
+│   │   │   │   ├── create.php
+│   │   │   │   ├── edit.php
+│   │   │   │   └── index.php
+│   │   │   ├── periodes
+│   │   │   │   ├── create.php
+│   │   │   │   ├── edit.php
+│   │   │   │   └── index.php
+│   │   │   ├── planning
+│   │   │   │   ├── create.php
+│   │   │   │   ├── detail.php
+│   │   │   │   ├── edit.php
+│   │   │   │   └── index.php
+│   │   │   ├── questions
+│   │   │   │   ├── create.php
+│   │   │   │   ├── edit.php
+│   │   │   │   └── index.php
+│   │   │   ├── users
+│   │   │   │   ├── create.php
+│   │   │   │   ├── edit.php
+│   │   │   │   └── index.php
+│   │   │   └── dashboard.php
+│   │   ├── auditee
+│   │   │   ├── daftar_audit.php
+│   │   │   ├── dashboard.php
+│   │   │   ├── detail.php
+│   │   │   ├── fillauditee.php
+│   │   │   ├── log_aktivitas.php
+│   │   │   ├── revisi.php
+│   │   │   ├── riwayat.php
+│   │   │   └── rtl.php
+│   │   ├── auditor
+│   │   │   ├── activity_logs
+│   │   │   │   └── index.php
+│   │   │   ├── audit_history.php
+│   │   │   ├── audit_list.php
+│   │   │   ├── dashboard.php
+│   │   │   ├── detail_audit.php
+│   │   │   ├── detail_temuan.php
+│   │   │   ├── monitoring_temuan.php
+│   │   │   └── penilaian.php
+│   │   ├── auth
+│   │   │   └── login.php
+│   │   ├── errors
+│   │   │   ├── cli
+│   │   │   │   ├── error_404.php
+│   │   │   │   ├── error_exception.php
+│   │   │   │   └── production.php
+│   │   │   └── html
+│   │   │       ├── debug.css
+│   │   │       ├── debug.js
+│   │   │       ├── error_400.php
+│   │   │       ├── error_404.php
+│   │   │       ├── error_exception.php
+│   │   │       └── production.php
+│   │   ├── layouts
+│   │   │   ├── partials
+│   │   │   │   ├── footer.php
+│   │   │   │   ├── notification_dropdown.php
+│   │   │   │   ├── sidebar.php
+│   │   │   │   └── topbar.php
+│   │   │   ├── main.php
+│   │   │   └── main_auditee.php
+│   │   ├── pimpinan
+│   │   │   ├── daftar_lha
+│   │   │   │   └── lha_detail.php
+│   │   │   ├── monitoring_rtl
+│   │   │   │   └── rtl_detail.php
+│   │   │   ├── activity_log.php
+│   │   │   ├── arsip.php
+│   │   │   ├── daftar_lha.php
+│   │   │   ├── dashboard.php
+│   │   │   └── monitoring_rtl.php
+│   │   ├── profile
+│   │   │   └── index.php
+│   │   └── welcome_message.php
+│   ├── .htaccess
+│   ├── Common.php
+│   └── index.html
+├── public
+│   ├── assets
+│   │   └── img
+│   │       ├── logo-polban.png
+│   │       └── polban.png
+│   ├── uploads
+│   │   ├── bukti_audit
+│   │   │   └── 1791423165_dc7d174b98aaa73dd8c7.png
+│   │   ├── bukti_perbaikan
+│   │   │   ├── 1791360780_5844365b5c9c102c5de4.png
+│   │   │   ├── 1791533671_03a9066f9530918ba327.jpg
+│   │   │   └── Screenshot_2026-10-07_154520_1791444489.png
+│   │   ├── evidence
+│   │   │   ├── 1794450766_aabe7469d56d74e02805.png
+│   │   │   ├── 1794450778_7336c51de9eb8787de51.png
+│   │   │   ├── 1794450778_8f3e497fc20c303738e2.png
+│   │   │   ├── 1794451987_21a90fbeab509302c707.png
+│   │   │   ├── 1794451987_db571211d487fc224a89.png
+│   │   │   ├── 1794461451_a8ab195cdcd3d6677c34.png
+│   │   │   ├── 1794461451_cb3d1aebcdde492fe8f0.png
+│   │   │   ├── 1794461452_3953da44f0fe37241356.png
+│   │   │   ├── 1794461452_769ccaf5c78116c9bb34.png
+│   │   │   ├── 1794462905_10cad50126a01370c72d.png
+│   │   │   ├── 1794462905_643e796a4445f5aa4064.png
+│   │   │   ├── 1794462905_7bcca10f3f63fa667d12.png
+│   │   │   ├── 1794469400_34eabf985ecf683d7a74.png
+│   │   │   ├── 1794469400_5cad07fa9e5d3b962a0b.pdf
+│   │   │   ├── 1794469400_74d1f9b1f17acb94950f.png
+│   │   │   ├── 1794469400_78ec3fc18f50d4a9f4f1.png
+│   │   │   ├── 1794469400_7a7b775c8dfb197ca684.pdf
+│   │   │   ├── 1794469400_a753fef43c9dca14eed5.png
+│   │   │   ├── 1794469400_df36f94c6e309acb6b57.jpeg
+│   │   │   ├── 1794469764_65fb72950117776cc8af.png
+│   │   │   ├── 1794469764_acce4e93dcbdbd5c05c6.png
+│   │   │   ├── 1794469764_bb81bad05e9150dde83d.png
+│   │   │   ├── 1795066648_32b751f5e7e12f3c7af4.png
+│   │   │   ├── 1795066648_d79b3307982ce7b73f47.png
+│   │   │   ├── 1795066677_6a9261442e213f408326.png
+│   │   │   ├── 1795066677_caddbf1a74a8bab25d50.png
+│   │   │   ├── 1795145951_5f4e1021132fb203a0cc.png
+│   │   │   ├── 1795145951_a984e670740774d5b4f9.png
+│   │   │   ├── 1795145951_c4e90d45895195992f47.png
+│   │   │   ├── 1795586124_2ebaaf9196b3481c940d.png
+│   │   │   ├── 1795586124_4f50b6cdfb8069086b5a.png
+│   │   │   ├── 1795586124_72034f8d0d84e54b4672.png
+│   │   │   ├── 1795586124_7b6998f4ce4fef127370.png
+│   │   │   ├── 1795586124_7d6f4399cd93332d9b1e.png
+│   │   │   ├── 1795586124_80d2f7e5721e487771b0.png
+│   │   │   ├── 1795586124_9f39b9f9d64437647852.png
+│   │   │   ├── 1795586124_b224f9b50c2b3be6c6b9.png
+│   │   │   ├── 1795586124_dff2a9bb9de546818aaf.png
+│   │   │   ├── 1795586124_edcc24a3de1838347925.png
+│   │   │   ├── 1795586152_327dba6ba08e9235d72e.png
+│   │   │   ├── 1795586152_6ded831056262be207de.png
+│   │   │   ├── 1795586152_79b3f4cde7e6438d73cc.png
+│   │   │   ├── 1795591965_1684ee5ca95e91285df2.png
+│   │   │   ├── 1795591965_5f4187fb82ae3a940367.png
+│   │   │   ├── 1795591965_78162df3bdda9167bfad.png
+│   │   │   ├── 1795591965_78d0a82b6508137284c6.png
+│   │   │   ├── 1795591965_ba72de2696a521b2fcb4.png
+│   │   │   ├── 1795591965_bf83bbc3366e60322adf.png
+│   │   │   ├── 1795591965_d9eea36a9e0d49866067.png
+│   │   │   ├── 1795591965_dab5cfa03514b3819408.png
+│   │   │   ├── 1795595410_34b82e621beff97af1a0.png
+│   │   │   ├── 1795595410_374552e4d1290ccdfe75.png
+│   │   │   ├── 1795595410_3fb042d7bf0fcf2c2216.png
+│   │   │   ├── 1795595410_791241e4c4caddf86112.png
+│   │   │   ├── 1795595410_7f4434b4dc2335e88114.png
+│   │   │   ├── 1795595410_80f67a4ef81955079183.png
+│   │   │   ├── 1795595410_dc08fc222210d6781d14.png
+│   │   │   ├── 1795595410_f73e13257c1276417d67.png
+│   │   │   ├── 1795595464_004bed3c28cafbed2eb9.png
+│   │   │   ├── 1795595464_20b04c4df4f031754dc3.png
+│   │   │   ├── 1795595464_3977e71dd816aa2abfc7.png
+│   │   │   ├── 1795595464_ad5f14e5c05850e71dda.png
+│   │   │   ├── 1795595464_bda2f98a7a4b31c26972.png
+│   │   │   ├── 1795595464_e9f4993f20b5998995ec.png
+│   │   │   ├── 1795595464_f3ec3cb6cb3b01c9fb74.png
+│   │   │   ├── 1795597140_2db1871798a04d3a0249.pdf
+│   │   │   ├── 1795597140_cef7bb23e35c06e42830.pdf
+│   │   │   ├── 1795682086_4758619fc81fa3e56edc.pdf
+│   │   │   ├── 1795682086_8d1bd387b301f6da38e0.pdf
+│   │   │   ├── 1795682086_d61a95e94d1a8944a6e6.pdf
+│   │   │   ├── 1795682301_78a3eb01edf16a0eacbb.pdf
+│   │   │   ├── 1795682301_bb0480fab9476dca21a2.pdf
+│   │   │   ├── 1795682301_f4f8ef68a5574834dad4.pdf
+│   │   │   ├── 1795682542_8d1166da094a134ebaf4.pdf
+│   │   │   ├── 1795682542_9542ca109dd6c391c123.pdf
+│   │   │   ├── 1795682542_e18eeb02e42876a5a560.pdf
+│   │   │   ├── 1795697062_6ee6ced584954ae10cb2.pdf
+│   │   │   ├── 1795697062_adfcefac71e3e53b2ddd.pdf
+│   │   │   ├── 1795697062_d58da7a1ef061184725a.pdf
+│   │   │   ├── 1795753093_0879de59bdd6f99e5ffa.png
+│   │   │   ├── 1795753093_16a1d04481c194e9531b.jpeg
+│   │   │   ├── 1795753093_36b0959b97bf5bf687ee.pdf
+│   │   │   ├── 1795753093_7ee7ce7104dceac9d772.jpeg
+│   │   │   ├── 1795753093_8a298dffb9dd25945a40.jpeg
+│   │   │   ├── 1795753093_97aba75ec7ce7492c6df.png
+│   │   │   ├── 1795753093_982d8e06dd85e614fefd.png
+│   │   │   ├── 1795753093_acb4beca1e8646844954.png
+│   │   │   ├── 1795753093_bfc9fea9bd21e345b4b7.pdf
+│   │   │   ├── 1795753093_ef6e01b9c71f815b68ef.pdf
+│   │   │   ├── 1795753153_008614600622e476a0f6.png
+│   │   │   ├── 1795753153_024cdff9701dd2a8cc46.jpeg
+│   │   │   ├── 1795753153_2df4ea0df21065dfd3ee.png
+│   │   │   ├── 1795753153_4717ee9431556e2a786c.pdf
+│   │   │   ├── 1795753153_681bd8ece65d312b4e5c.jpeg
+│   │   │   ├── 1795753153_94c0d10398505e54b515.png
+│   │   │   ├── 1795753153_d99624e52a812f59a756.pdf
+│   │   │   ├── 1795753153_df16d288e256560dadd4.pdf
+│   │   │   ├── 1795765289_566c5c7548dab139b304.pdf
+│   │   │   ├── 1795765289_6c28acb78b9be3c113a0.pdf
+│   │   │   ├── 1795765289_d1d0c1d2074f1251ce72.pdf
+│   │   │   ├── 1795765379_5a8b6460fb16c4ba4380.pdf
+│   │   │   ├── 1795765379_952613da2162d769a7fe.pdf
+│   │   │   ├── 1795765379_fd623381d8595f5ca252.pdf
+│   │   │   ├── 1795766569_43b819e6d680e76f9904.pdf
+│   │   │   ├── 1795766569_adc76d7f88ebcdaaf2d2.pdf
+│   │   │   ├── 1795766569_b57b91d3266ebb6433d6.pdf
+│   │   │   ├── 1795767105_07feb3d95174e31a9933.jpeg
+│   │   │   ├── 1795767105_09c231625eb017766d48.pdf
+│   │   │   ├── 1795767105_13b3acdb66ef3b7559a2.pdf
+│   │   │   ├── 1795767105_1ac0e4cf9f56741490cf.png
+│   │   │   ├── 1795767105_2efd27d11a2bbba1142d.pdf
+│   │   │   ├── 1795767105_89332d3111041b1b5184.pdf
+│   │   │   ├── 1795767105_8a08748f8df70ad0dee2.jpeg
+│   │   │   ├── 1795767105_8cd3a0fc07c031bc99b9.png
+│   │   │   ├── 1795767105_90c9c08e319bcd282474.pdf
+│   │   │   ├── 1795767105_92e3482e9a65669f7132.pdf
+│   │   │   ├── 1795767105_a012aa41f9c8f3557c3b.png
+│   │   │   ├── 1795767105_b79f44ee5028c9e0c3a2.jpeg
+│   │   │   ├── 1795767105_e1f804d21f647b09a58f.png
+│   │   │   ├── 1795767105_fedf8937050691438a23.jpeg
+│   │   │   ├── 1795767299_bfcbd0a8d13944e0977d.pdf
+│   │   │   ├── 1795767560_19f8e13971d3decdf48f.pdf
+│   │   │   ├── 1795767560_819851d222495603d344.png
+│   │   │   ├── 1795767560_e3858ae6d43c57e9f7cf.pdf
+│   │   │   ├── 1795768669_091485d72586b48a1f36.png
+│   │   │   ├── 1795768669_513d4bbfa7a394720dcc.pdf
+│   │   │   ├── 1795768669_5525ccb55f1f26554a9c.pdf
+│   │   │   ├── 1795768669_6037e9c0ed1312e0c8db.pdf
+│   │   │   ├── 1795768669_74e52885a8dbf9abe294.jpeg
+│   │   │   ├── 1795768669_7ea9d9281174e2e750b7.png
+│   │   │   ├── 1795768669_84e9787b2a107c564eb7.png
+│   │   │   ├── 1795768669_bf7fb53ac5822c2a514a.pdf
+│   │   │   ├── 1795768669_c466ade4d106b56bbcf1.png
+│   │   │   ├── 1795768669_e11a31e2d982ba25e427.pdf
+│   │   │   ├── 1795768669_f0d9ea224449d77d759e.pdf
+│   │   │   ├── 1795768788_b862eab281dc406c26f2.pdf
+│   │   │   ├── 1795768788_da53ddc341240036bbe5.pdf
+│   │   │   ├── 1795768788_e97bf6b29001640d876c.pdf
+│   │   │   ├── 1795769017_ecd909aa8e6f9357d0c1.pdf
+│   │   │   ├── 1795769065_db11388f998efbe6c02c.png
+│   │   │   ├── 1795770198_0bfbec1b4fbe1fd0d3c3.pdf
+│   │   │   ├── 1795770198_0fa1ab1f94f6a355b053.png
+│   │   │   ├── 1795770198_2342cf821efa7b092c70.png
+│   │   │   ├── 1795770198_34d59edbfbd12b0bcd58.pdf
+│   │   │   ├── 1795770198_441254aefb88b093bb28.pdf
+│   │   │   ├── 1795770198_4f3f4a8583be098d060c.png
+│   │   │   ├── 1795770198_6668f6ef2f08b6b0a4e0.pdf
+│   │   │   ├── 1795770198_669dc3cc471964ec9dbb.png
+│   │   │   ├── 1795770198_670eaffba36912cd55d1.png
+│   │   │   ├── 1795770198_6bcb7dfcf8b08034abab.jpeg
+│   │   │   ├── 1795770198_70badde4cbc4c308ee26.png
+│   │   │   ├── 1795770198_af4fd67a546c045ed529.png
+│   │   │   ├── 1795770198_cd1f21258ed99f5ea7f7.png
+│   │   │   ├── 1795770198_dbe3cd6adf7bf03cd8ec.pdf
+│   │   │   ├── 1795770198_e59a8f1eba7ae01eb68f.pdf
+│   │   │   ├── 1795770339_66fc33337be397f6552e.png
+│   │   │   ├── 1795770339_88462cf132da9abd6159.png
+│   │   │   ├── 1795770339_ba4dee8446490cdd74fd.jpeg
+│   │   │   ├── 1795771530_5122ac7e4a55b3966eb9.png
+│   │   │   ├── 1795771530_6ca65c21ae4874195065.png
+│   │   │   ├── 1795771530_d0b789bb791919eab530.pdf
+│   │   │   ├── 1795772626_2e2f4660a42d34ef3111.png
+│   │   │   ├── 1795772626_947ccb2acf28cabf3c2b.png
+│   │   │   ├── 1796021495_d29585b57dfeeba0d402.pdf
+│   │   │   ├── 1796021496_802af9b2ef4e55c4e475.pdf
+│   │   │   ├── 1796021496_f811a30708206f936181.pdf
+│   │   │   ├── 1796284057_98fd901ed2b5b3b5f88e.pdf
+│   │   │   ├── 1796445088_ac93c0a4809264e273db.pdf
+│   │   │   ├── 1796445099_5b392d9c96add9c0f8f1.jpeg
+│   │   │   ├── 1796953019_4f8e92cdddd1f4bf8653.jpg
+│   │   │   ├── 1796953019_8fdc5bde39069e0191d8.png
+│   │   │   ├── 1796953019_9bb2512faf083871dd36.pdf
+│   │   │   └── 1796953019_f40030094f6f1c922d3a.jpeg
+│   │   └── profile_photos
+│   │       ├── user_8_1790843468.png
+│   │       ├── user_8_1790924598.jpg
+│   │       └── user_8_1792567276.jpg
+│   ├── .htaccess
+│   ├── favicon.ico
+│   ├── index.php
+│   └── robots.txt
+├── tests
+│   ├── _support
+│   │   ├── Database
+│   │   │   ├── Migrations
+│   │   │   │   └── 2020-02-22-222222_example_migration.php
+│   │   │   └── Seeds
+│   │   │       └── ExampleSeeder.php
+│   │   ├── Libraries
+│   │   │   └── ConfigReader.php
+│   │   └── Models
+│   │       └── ExampleModel.php
+│   ├── database
+│   │   └── ExampleDatabaseTest.php
+│   ├── unit
+│   │   └── HealthTest.php
+│   ├── .htaccess
+│   ├── index.html
+│   └── README.md
+├── writable
+│   ├── debugbar
+│   │   ├── debugbar_1797839990.369489.json
+│   │   ├── debugbar_1797839993.885687.json
+│   │   ├── debugbar_1797839996.568971.json
+│   │   ├── debugbar_1797840001.399365.json
+│   │   ├── debugbar_1797840007.258627.json
+│   │   ├── debugbar_1797932705.857730.json
+│   │   ├── debugbar_1797932778.229144.json
+│   │   ├── debugbar_1797932779.137118.json
+│   │   ├── debugbar_1797932783.936488.json
+│   │   ├── debugbar_1797932784.473604.json
+│   │   ├── debugbar_1797932787.406012.json
+│   │   ├── debugbar_1797932811.340809.json
+│   │   ├── debugbar_1797932811.832943.json
+│   │   ├── debugbar_1797932819.543537.json
+│   │   ├── debugbar_1797932819.825922.json
+│   │   ├── debugbar_1797932839.466336.json
+│   │   ├── debugbar_1797932839.970954.json
+│   │   ├── debugbar_1797932843.049637.json
+│   │   ├── debugbar_1797932978.251100.json
+│   │   ├── debugbar_1797932978.657451.json
+│   │   └── index.html
+│   ├── uploads
+│   │   └── index.html
+│   ├── .htaccess
+│   └── index.html
+├── .env
+├── .env.example
+├── .gitignore
+├── builds
+├── composer.json
+├── composer.lock
+├── LICENSE
+├── phpunit.dist.xml
+├── preload.php
+├── README.md
+├── spark
+└── struktur_folder.txt
