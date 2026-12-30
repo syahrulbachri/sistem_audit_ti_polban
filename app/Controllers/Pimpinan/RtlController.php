@@ -26,6 +26,10 @@ class RtlController extends BaseController
         $filterRisiko = (string) ($this->request->getGet('risiko') ?? '');
         $filterStatus = (string) ($this->request->getGet('status') ?? '');
         $filterAuditee = (string) ($this->request->getGet('auditee') ?? '');
+        // Selalu dikunci ke periode yang dipantau: periode arsip (mode arsip) atau periode berjalan.
+        // -1 = tidak ada periode -> hasil kosong.
+        $arsipId       = periode_scope_id();
+        $filterPeriode = (string) $arsipId;
 
         $currentPage = (int) ($this->request->getGet('page') ?? 1);
         $perPage = 10;
@@ -37,6 +41,11 @@ class RtlController extends BaseController
             ->orderBy('nama_periode', 'DESC')
             ->get()
             ->getResult();
+
+        $periodes = array_values(array_filter(
+            $periodes,
+            static fn($p) => (int) $p->id === $arsipId
+        ));
 
         // Ambil SEMUA framework yang ada di database (dinamis)
         $frameworks = $db->table('audits')
@@ -61,15 +70,19 @@ class RtlController extends BaseController
         // ==========================================================
         // STATISTIK CARD
         // ==========================================================
-        $totalTemuan = (int) $db->table('temuans')->countAllResults();
-        $open = (int) $db->table('temuans')->where('status', 'Open')->countAllResults();
-        $inProgress = (int) $db->table('temuans')->where('status', 'In_Progress')->countAllResults();
-        $closed = (int) $db->table('temuans')->where('status', 'Closed')->countAllResults();
+        $cardScope = static function () use ($db, $arsipId) {
+            return $db->table('temuans')
+                ->join('audits', 'audits.id = temuans.audit_id')
+                ->where('audits.periode_id', $arsipId);
+        };
 
-        // Hitung overdue (In_Progress tapi deadline sudah lewat)
-        $overdue = (int) $db->table('temuans')
-            ->where('status', 'In_Progress')
-            ->where('rtl_deadline <', date('Y-m-d'))
+        $totalTemuan = (int) $cardScope()->countAllResults();
+        $open        = (int) $cardScope()->where('temuans.status', 'Open')->countAllResults();
+        $inProgress  = (int) $cardScope()->where('temuans.status', 'In_Progress')->countAllResults();
+        $closed      = (int) $cardScope()->where('temuans.status', 'Closed')->countAllResults();
+        $overdue     = (int) $cardScope()
+            ->where('temuans.status', 'In_Progress')
+            ->where('temuans.rtl_deadline <', date('Y-m-d'))
             ->countAllResults();
 
         $overallPct = $totalTemuan > 0 ? round(($closed / $totalTemuan) * 100, 1) : 0;
@@ -140,7 +153,7 @@ class RtlController extends BaseController
             if ($r->rtl_deadline) {
                 $deadlineDate = strtotime($r->rtl_deadline);
                 $today = strtotime(date('Y-m-d'));
-                $diff = ceil(($deadlineDate - $today) / (60 * 60 * 24));
+                $diff = (int) ceil(($deadlineDate - $today) / (60 * 60 * 24));
 
                 if ($diff < 0 && $r->status !== 'Closed') {
                     $isOverdue = true;
@@ -209,21 +222,23 @@ class RtlController extends BaseController
 
     public function detail(string $id)
     {
-        if (!session()->get('logged_in')) {
-            return redirect()->to('/')->with('error', 'Silakan login terlebih dahulu.');
-        }
-        if (session()->get('role') !== 'pimpinan') {
-            return redirect()->to('/')->with('error', 'Akses ditolak.');
+        if ($redirect = $this->guardPimpinan()) {
+            return $redirect;
         }
 
+        helper('audit'); // parse_evidence()
+
         $numericId = (int) preg_replace('/[^0-9]/', '', $id);
-        $db = Database::connect();
+        $db        = Database::connect();
 
         $rtl = $db->table('temuans')
             ->select('temuans.*,
                 audits.title as audit_title,
                 audits.framework,
                 audits.periode_id,
+                audits.status as audit_status,
+                audits.deadline as audit_deadline,
+                audits.created_at as audit_created_at,
                 periodes.nama_periode,
                 auditee.fullname as auditee_name,
                 auditor.fullname as auditor_name,
@@ -242,24 +257,29 @@ class RtlController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
-        // ==========================================================
-        // PATH BUKTI PERBAIKAN (LANGSUNG dari public/uploads/bukti_perbaikan/)
-        // ==========================================================
-        // PERBAIKAN: jangan link langsung ke file statis, karena
-        //  (1) nama file bisa mengandung karakter yang rusak di URL (mis. "+headphones.jpg"),
-        //  (2) bukti dari alur revisi tidak punya file fisik (tersimpan sebagai BLOB).
-        // Jadi semua akses bukti dilewatkan controller viewBukti() / downloadBukti().
-        $buktiFilename    = $rtl['bukti_perbaikan'] ?? '';
-        $buktiUrl         = !empty($buktiFilename) ? site_url('pimpinan/rtl/view-bukti/' . $rtl['id']) : null;
-        $buktiDownloadUrl = !empty($buktiFilename) ? site_url('pimpinan/rtl/download-bukti/' . $rtl['id']) : null;
+        if ((int) $rtl['periode_id'] !== periode_scope_id()) {
+            return redirect()->to('/pimpinan/rtl')
+                ->with('error', periode_arsip()
+                    ? 'Temuan ini bukan bagian dari periode arsip yang sedang dibuka.'
+                    : 'Temuan ini bukan bagian dari periode saat ini. Buka melalui menu Arsip Periode untuk melihat periode lain.');
+        }
+
+        $statusRaw = (string) ($rtl['status'] ?? 'Open');
 
         // ==========================================================
-        // JAWABAN, BUKTI & CATATAN PENILAIAN (dari proses audit sebelumnya)
+        // BUKTI PERBAIKAN (bisa lebih dari satu file: JSON array nama file)
+        // Semua akses lewat controller: viewBukti()/downloadBukti() dengan ?i=NOMOR_FILE
         // ==========================================================
-        // BLOB evidence_file TIDAK ikut di-select (berat); cukup LENGTH()-nya
-        // untuk mengetahui apakah auditee benar-benar mengunggah file.
+        $namaBukti   = parse_evidence($rtl['bukti_perbaikan'] ?? '');
+        $buktiFiles  = [];
+        $dirBukti    = [FCPATH . 'uploads/bukti_perbaikan/', WRITEPATH . 'uploads/bukti_perbaikan/'];
+
+        // ==========================================================
+        // JAWABAN, BUKTI & PENILAIAN AUDITOR (dari proses audit sebelumnya)
+        // BLOB tidak ikut di-select (berat); cukup LENGTH()-nya.
+        // ==========================================================
         $jawaban = $db->table('audit_question_assignments')
-            ->select('id, answer, answered_at, evidence_filename, evidence_uploaded_at, note, LENGTH(evidence_file) AS evidence_size', false)
+            ->select('id, answer, answered_at, evidence_filename, evidence_uploaded_at, note, score, LENGTH(evidence_file) AS evidence_size', false)
             ->where('audit_id', $rtl['audit_id'])
             ->where('question_id', $rtl['question_id'])
             ->orderBy('id', 'DESC')
@@ -268,50 +288,123 @@ class RtlController extends BaseController
 
         $jawabanAuditee   = trim((string) ($jawaban['answer'] ?? ''));
         $catatanPenilaian = trim((string) ($jawaban['note'] ?? ''));
+        $evSize           = (int) ($jawaban['evidence_size'] ?? 0);
 
-        $jawabanBukti = null;
-        $evFilename   = trim((string) ($jawaban['evidence_filename'] ?? ''));
-        $evSize       = (int) ($jawaban['evidence_size'] ?? 0);
-        if ($evFilename !== '' && $evSize > 0) {
-            $evExt = strtolower(pathinfo($evFilename, PATHINFO_EXTENSION));
-            $jawabanBukti = [
-                'filename'     => $evFilename,
-                'ext'          => $evExt,
-                'is_image'     => in_array($evExt, ['jpg', 'jpeg', 'png', 'gif'], true),
-                'size_label'   => $this->formatBytes($evSize),
-                'uploaded_at'  => !empty($jawaban['evidence_uploaded_at'])
-                    ? date('d M Y H:i', strtotime($jawaban['evidence_uploaded_at']))
-                    : null,
-                'view_url'     => site_url('pimpinan/rtl/view-jawaban/' . $rtl['id']),
-                'download_url' => site_url('pimpinan/rtl/download-jawaban/' . $rtl['id']),
-            ];
+        // Bukti perbaikan: tandai file yang tidak ditemukan di server
+        foreach ($namaBukti as $i => $nama) {
+            $nama    = basename($nama);
+            $path    = $this->locateFile($nama, $dirBukti);
+            $missing = ($path === null) && !($i === 0 && $evSize > 0); // file pertama boleh jatuh ke BLOB (alur revisi)
+            $buktiFiles[] = $this->buildFileItem(
+                $nama,
+                $i,
+                site_url('pimpinan/rtl/view-bukti/' . $rtl['id']) . '?i=' . $i,
+                site_url('pimpinan/rtl/download-bukti/' . $rtl['id']) . '?i=' . $i,
+                $path !== null ? (int) @filesize($path) : null,
+                $missing
+            );
         }
 
-        // Hitung status deadline
-        $deadlineStatus = '';
-        $deadlineClass = '';
-        $sisaHari = null;
-        if (!empty($rtl['rtl_deadline'])) {
-            $deadline = strtotime($rtl['rtl_deadline']);
-            $today = strtotime(date('Y-m-d'));
-            $diff = (int) (($deadline - $today) / (60 * 60 * 24));
-            $sisaHari = $diff;
-            if ($diff < 0 && $rtl['status'] !== 'Closed') {
-                $deadlineStatus = 'Melebihi target (' . abs($diff) . ' hari)';
-                $deadlineClass = 'text-danger';
-            } elseif ($diff === 0 && $rtl['status'] !== 'Closed') {
-                $deadlineStatus = 'Hari ini!';
-                $deadlineClass = 'text-warning';
-            } elseif ($diff < 30 && $rtl['status'] !== 'Closed') {
-                $deadlineStatus = 'Segera (' . $diff . ' hari lagi)';
-                $deadlineClass = 'text-warning';
-            } else {
-                $deadlineStatus = 'Masih dalam batas waktu';
-                $deadlineClass = 'text-success';
+        // Bukti jawaban auditee: alur baru = file fisik (JSON array), data lama = BLOB
+        $jawabanFiles = [];
+        $namaJawaban  = parse_evidence($jawaban['evidence_filename'] ?? '');
+        if ($evSize > 0) {
+            $nama = basename($namaJawaban[0] ?? trim((string) ($jawaban['evidence_filename'] ?? '')) ?: 'bukti-jawaban');
+            $jawabanFiles[] = $this->buildFileItem(
+                $nama,
+                0,
+                site_url('pimpinan/rtl/view-jawaban/' . $rtl['id']) . '?i=0',
+                site_url('pimpinan/rtl/download-jawaban/' . $rtl['id']) . '?i=0',
+                $evSize,
+                false
+            );
+        } else {
+            foreach ($namaJawaban as $i => $nama) {
+                $nama = basename($nama);
+                $path = $this->locateFile($nama, [FCPATH . 'uploads/evidence/', WRITEPATH . 'uploads/evidence/']);
+                $jawabanFiles[] = $this->buildFileItem(
+                    $nama,
+                    $i,
+                    site_url('pimpinan/rtl/view-jawaban/' . $rtl['id']) . '?i=' . $i,
+                    site_url('pimpinan/rtl/download-jawaban/' . $rtl['id']) . '?i=' . $i,
+                    $path !== null ? (int) @filesize($path) : null,
+                    $path === null
+                );
             }
         }
 
-        // Map status untuk tampilan
+        // ==========================================================
+        // HASIL PENILAIAN AUDITOR UNTUK KLAUSUL INI (skor / tingkat kematangan)
+        // ==========================================================
+        $penilaian = ['label' => 'Belum Dinilai', 'tone' => 'secondary', 'jenis' => 'Penilaian'];
+        $fw        = $db->table('frameworks')->where('nama', $rtl['framework'])->get()->getRow();
+        $isBinary  = $fw && ($fw->scoring_type ?? '') === 'binary';
+        if (isset($jawaban['score']) && $jawaban['score'] !== null) {
+            $skor = (int) round((float) $jawaban['score']);
+            if ($isBinary) {
+                $penilaian = [
+                    'label' => $skor > 0 ? 'Sesuai' : 'Tidak Sesuai',
+                    'tone'  => $skor > 0 ? 'success' : 'danger',
+                    'jenis' => 'Hasil Penilaian',
+                ];
+            } else {
+                $opt = $fw ? $db->table('framework_options')
+                    ->where('framework_id', $fw->id)
+                    ->where('score_value', $skor)
+                    ->get()->getRow() : null;
+                $tone = [0 => 'danger', 1 => 'warning', 2 => 'info', 3 => 'primary', 4 => 'success', 5 => 'success'][$skor] ?? 'secondary';
+                $penilaian = [
+                    'label' => 'Level ' . $skor . ($opt ? ' - ' . $opt->label : ''),
+                    'tone'  => $tone,
+                    'jenis' => 'Tingkat Kematangan',
+                ];
+            }
+        }
+
+        // ==========================================================
+        // DEADLINE & STATUS
+        // ==========================================================
+        $hariKeDeadline = null; // negatif = lewat
+        if (!empty($rtl['rtl_deadline'])) {
+            $hariKeDeadline = (int) (new \DateTime(date('Y-m-d')))
+                ->diff(new \DateTime(date('Y-m-d', strtotime($rtl['rtl_deadline']))))
+                ->format('%r%a');
+        }
+
+        $isOverdue = ($statusRaw === 'In_Progress' && $hariKeDeadline !== null && $hariKeDeadline < 0);
+        $statusKey = $statusRaw === 'Closed' ? 'closed' : ($isOverdue ? 'overdue' : ($statusRaw === 'In_Progress' ? 'inprogress' : 'open'));
+
+        $deadlineText  = '';
+        $deadlineTone  = 'muted';
+        if ($hariKeDeadline !== null) {
+            if ($statusRaw === 'Closed') {
+                if (!empty($rtl['closed_at'])) {
+                    $selisih = (int) (new \DateTime(date('Y-m-d', strtotime($rtl['rtl_deadline']))))
+                        ->diff(new \DateTime(date('Y-m-d', strtotime($rtl['closed_at']))))
+                        ->format('%r%a');
+                    if ($selisih > 0) {
+                        $deadlineText = 'Selesai terlambat ' . $selisih . ' hari';
+                        $deadlineTone = 'danger';
+                    } else {
+                        $deadlineText = 'Selesai tepat waktu';
+                        $deadlineTone = 'success';
+                    }
+                }
+            } elseif ($hariKeDeadline < 0) {
+                $deadlineText = 'Terlambat ' . abs($hariKeDeadline) . ' hari';
+                $deadlineTone = 'danger';
+            } elseif ($hariKeDeadline === 0) {
+                $deadlineText = 'Jatuh tempo hari ini';
+                $deadlineTone = 'warning';
+            } elseif ($hariKeDeadline <= 7) {
+                $deadlineText = 'Sisa ' . $hariKeDeadline . ' hari';
+                $deadlineTone = 'warning';
+            } else {
+                $deadlineText = 'Sisa ' . $hariKeDeadline . ' hari';
+                $deadlineTone = 'success';
+            }
+        }
+
         $statusVerifMap = [
             'Open'        => 'Menunggu Tindak Lanjut Auditee',
             'In_Progress' => 'Sedang dalam Perbaikan oleh Auditee',
@@ -319,48 +412,126 @@ class RtlController extends BaseController
         ];
 
         // ==========================================================
-        // BUILD ARRAY $rtlData
+        // TEMUAN LAIN PADA AUDIT YANG SAMA
         // ==========================================================
+        $temuanAudit = $db->table('temuans')
+            ->select('temuans.id, temuans.tingkat_risiko, temuans.status, temuans.rtl_deadline, audit_questions.clause_code')
+            ->join('audit_questions', 'audit_questions.id = temuans.question_id', 'left')
+            ->where('temuans.audit_id', $rtl['audit_id'])
+            ->orderBy('temuans.id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $relatedList  = [];
+        $relatedClosed = 0;
+        foreach ($temuanAudit as $t) {
+            if ($t['status'] === 'Closed') {
+                $relatedClosed++;
+            }
+            $overdueT = $t['status'] === 'In_Progress' && !empty($t['rtl_deadline']) && $t['rtl_deadline'] < date('Y-m-d');
+            $relatedList[] = [
+                'kode'    => 'RTL-' . str_pad((string) $t['id'], 4, '0', STR_PAD_LEFT),
+                'klausul' => (string) ($t['clause_code'] ?? '-'),
+                'risiko'  => strtolower((string) ($t['tingkat_risiko'] ?? 'sedang')),
+                'risiko_label' => (string) ($t['tingkat_risiko'] ?? 'Sedang'),
+                'status'  => $t['status'] === 'Closed' ? 'closed' : ($overdueT ? 'overdue' : ($t['status'] === 'In_Progress' ? 'inprogress' : 'open')),
+                'status_label' => $t['status'] === 'Closed' ? 'Closed' : ($overdueT ? 'Overdue' : str_replace('_', ' ', (string) $t['status'])),
+                'current' => (int) $t['id'] === (int) $rtl['id'],
+            ];
+        }
+
+        // ==========================================================
+        // TIMELINE PENYELESAIAN
+        // ==========================================================
+        $hasRtl      = trim((string) ($rtl['rtl_description'] ?? '')) !== '';
+        $approved    = in_array($statusRaw, ['In_Progress', 'Closed'], true);
+        $jmlBukti    = count($buktiFiles);
+        $auditorName = (string) ($rtl['auditor_name'] ?? 'Auditor');
+
+        $steps = [
+            [
+                'title' => 'Temuan Dibuat',
+                'state' => 'done',
+                'meta'  => $this->tgl($rtl['created_at'] ?? null, true),
+                'desc'  => 'Dicatat oleh ' . $auditorName,
+            ],
+            [
+                'title' => 'RTL Diajukan',
+                'state' => $hasRtl ? 'done' : 'current',
+                'meta'  => '',
+                'desc'  => $hasRtl ? 'Auditee menyusun rencana aksi' : 'Menunggu Auditee menyusun RTL',
+            ],
+            [
+                'title' => 'RTL Disetujui',
+                'state' => $approved ? 'done' : ($hasRtl ? 'current' : 'pending'),
+                'meta'  => '',
+                'desc'  => $approved ? 'Disetujui oleh Auditor' : ($hasRtl ? 'Menunggu review Auditor' : 'Belum diajukan'),
+            ],
+            [
+                'title' => 'Perbaikan & Bukti',
+                'state' => $statusRaw === 'Closed' ? 'done' : ($statusRaw === 'In_Progress' ? ($isOverdue ? 'warning' : 'current') : 'pending'),
+                'meta'  => !empty($rtl['rtl_deadline']) ? 'Target ' . $this->tgl($rtl['rtl_deadline']) : '',
+                'desc'  => $jmlBukti > 0 ? $jmlBukti . ' berkas bukti diunggah' : ($statusRaw === 'Open' ? 'Belum dimulai' : 'Belum ada bukti diunggah'),
+            ],
+            [
+                'title' => 'Verifikasi & Closed',
+                'state' => $statusRaw === 'Closed' ? 'done' : 'pending',
+                'meta'  => $statusRaw === 'Closed' ? $this->tgl($rtl['closed_at'] ?? null, true) : '',
+                'desc'  => $statusRaw === 'Closed' ? 'Diverifikasi oleh Auditor' : 'Menunggu verifikasi Auditor',
+            ],
+        ];
+
+        $tahapAktif = 0;
+        foreach ($steps as $i => $s) {
+            if ($s['state'] === 'done') {
+                $tahapAktif = $i + 1;
+            }
+        }
+
         $rtlData = [
-            'id'                    => 'RTL-' . str_pad($rtl['id'], 4, '0', STR_PAD_LEFT),
-            'audit_id'              => (int) ($rtl['audit_id'] ?? 0),
-            'risiko'                => strtolower($rtl['tingkat_risiko'] ?? 'sedang'),
-            'risiko_label'          => ucfirst($rtl['tingkat_risiko'] ?? 'Sedang'),
-            'status'                => strtolower(str_replace('_', '', $rtl['status'] ?? 'open')),
-            'status_icon'           => $rtl['status'] === 'Closed' ? '✅' : ($rtl['status'] === 'In_Progress' ? '🔄' : ''),
-            'status_label'          => str_replace('_', ' ', ucfirst($rtl['status'] ?? 'Open')),
-            'progress'              => $rtl['status'] === 'Closed' ? 100 : (int) ($rtl['progress'] ?? 0),
-            'judul'                 => (string) ($rtl['deskripsi_temuan'] ?? '-'),
-            'lha_kode'              => 'LHA-' . date('Y', strtotime($rtl['created_at'] ?? 'now')) . '-' . str_pad($rtl['audit_id'] ?? 0, 3, '0', STR_PAD_LEFT),
-            'lha_nama'              => (string) ($rtl['audit_title'] ?? '-'),
-            'unit'                  => (string) ($rtl['auditee_name'] ?? '-'),
-            'sistem'                => (string) ($rtl['framework'] ?? '-'),
-            'deskripsi'             => trim((string) ($rtl['deskripsi_temuan'] ?? '')),
-            'rekomendasi'           => trim((string) ($rtl['rekomendasi'] ?? '')),
-            'jawaban_auditee'       => $jawabanAuditee,
-            'jawaban_bukti'         => $jawabanBukti,
-            'catatan_penilaian'     => $catatanPenilaian,
-            'rtl_description'       => (string) ($rtl['rtl_description'] ?? ''),
-            'rtl_anggaran'          => (float) ($rtl['rtl_anggaran'] ?? 0),
-            'rtl_deadline'          => $rtl['rtl_deadline'] ? date('d M Y', strtotime($rtl['rtl_deadline'])) : '-',
-            'rtl_deadline_raw'      => $rtl['rtl_deadline'] ?? '',
-            'rtl_deadline_status'   => $deadlineStatus,
-            'rtl_deadline_class'    => $deadlineClass,
-            'sisa_hari'             => $sisaHari,
-            'bukti_perbaikan'       => $buktiFilename,            // <-- Sekarang terdefinisi
-            'bukti_url'             => $buktiUrl,                 // <-- Sekarang terdefinisi
-            'bukti_download_url'    => $buktiDownloadUrl,         // <-- Sekarang terdefinisi
-            'catatan_auditor'       => (string) ($rtl['auditor_note'] ?? ''),
-            'clause_code'           => (string) ($rtl['clause_code'] ?? '-'),
-            'question_text'         => (string) ($rtl['question_text'] ?? '-'),
-            'periode'               => (string) ($rtl['nama_periode'] ?? '-'),
-            'auditor_name'          => (string) ($rtl['auditor_name'] ?? '-'),
-            'created_at'            => $rtl['created_at'] ? date('d M Y H:i', strtotime($rtl['created_at'])) : '-',
-            'closed_at'             => !empty($rtl['closed_at']) ? date('d M Y H:i', strtotime($rtl['closed_at'])) : null,
-            'status_verifikasi'     => $statusVerifMap[$rtl['status']] ?? 'Belum diketahui',
-            'status_verifikasi_note' => $this->getStatusNote($rtl['status']),
-            'riwayat'               => $this->buildRiwayat($rtl),
-            'berkas'                => [],
+            'id'                     => 'RTL-' . str_pad((string) $rtl['id'], 4, '0', STR_PAD_LEFT),
+            'audit_id'               => (int) ($rtl['audit_id'] ?? 0),
+            'risiko'                 => strtolower((string) ($rtl['tingkat_risiko'] ?? 'sedang')),
+            'risiko_label'           => ucfirst((string) ($rtl['tingkat_risiko'] ?? 'Sedang')),
+            'status'                 => $statusKey,
+            'status_label'           => $statusKey === 'overdue' ? 'Overdue' : str_replace('_', ' ', $statusRaw),
+            'judul'                  => (string) ($rtl['deskripsi_temuan'] ?? '-'),
+            'lha_kode'               => 'LHA-' . date('Y', strtotime($rtl['audit_created_at'] ?? $rtl['created_at'] ?? 'now')) . '-' . str_pad((string) ($rtl['audit_id'] ?? 0), 3, '0', STR_PAD_LEFT),
+            'lha_nama'               => (string) ($rtl['audit_title'] ?? '-'),
+            'unit'                   => (string) ($rtl['auditee_name'] ?? '-'),
+            'sistem'                 => (string) ($rtl['framework'] ?? '-'),
+            'deskripsi'              => trim((string) ($rtl['deskripsi_temuan'] ?? '')),
+            'rekomendasi'            => trim((string) ($rtl['rekomendasi'] ?? '')),
+            'question_text'          => (string) ($rtl['question_text'] ?? '-'),
+            'clause_code'            => (string) ($rtl['clause_code'] ?? '-'),
+            'jawaban_auditee'        => $jawabanAuditee,
+            'jawaban_at'             => $this->tgl($jawaban['answered_at'] ?? null, true),
+            'jawaban_files'          => $jawabanFiles,
+            'jawaban_upload_at'      => $this->tgl($jawaban['evidence_uploaded_at'] ?? null, true),
+            'catatan_penilaian'      => $catatanPenilaian,
+            'penilaian'              => $penilaian,
+            'rtl_description'        => trim((string) ($rtl['rtl_description'] ?? '')),
+            'rtl_anggaran'           => (float) ($rtl['rtl_anggaran'] ?? 0),
+            'rtl_deadline'           => $this->tgl($rtl['rtl_deadline'] ?? null),
+            'rtl_deadline_text'      => $deadlineText,
+            'rtl_deadline_tone'      => $deadlineTone,
+            'bukti_files'            => $buktiFiles,
+            'catatan_verifikasi'     => trim((string) ($rtl['auditor_note'] ?? '')),
+            'periode'                => (string) ($rtl['nama_periode'] ?? '-'),
+            'auditor_name'           => $auditorName,
+            'audit_status'           => ucfirst(str_replace('_', ' ', (string) ($rtl['audit_status'] ?? '-'))),
+            'audit_deadline'         => $this->tgl($rtl['audit_deadline'] ?? null),
+            'audit_created_at'       => $this->tgl($rtl['audit_created_at'] ?? null),
+            'created_at'             => $this->tgl($rtl['created_at'] ?? null, true),
+            'updated_at'             => $this->tgl($rtl['updated_at'] ?? null, true),
+            'revisi_sent_at'         => !empty($rtl['revisi_sent_at']) ? $this->tgl($rtl['revisi_sent_at'], true) : null,
+            'closed_at'              => !empty($rtl['closed_at']) ? $this->tgl($rtl['closed_at'], true) : null,
+            'status_verifikasi'      => $statusVerifMap[$statusRaw] ?? 'Belum diketahui',
+            'status_verifikasi_note' => $this->getStatusNote($statusRaw),
+            'steps'                  => $steps,
+            'tahap_aktif'            => $tahapAktif,
+            'related'                => $relatedList,
+            'related_closed'         => $relatedClosed,
         ];
 
         return view('pimpinan/monitoring_rtl/rtl_detail', [
@@ -371,36 +542,33 @@ class RtlController extends BaseController
     }
 
     // ==========================================================
-    // PREVIEW BUKTI PERBAIKAN (dibuka inline di tab baru)
+    // PREVIEW / DOWNLOAD BUKTI PERBAIKAN  (?i=NOMOR_FILE)
     // ==========================================================
     public function viewBukti(int $temuanId)
     {
-        return $this->serveBukti($temuanId, 'inline');
+        return $this->serveBukti($temuanId, false);
     }
 
-    // ==========================================================
-    // DOWNLOAD BUKTI PERBAIKAN
-    // ==========================================================
     public function downloadBukti(int $temuanId)
     {
-        return $this->serveBukti($temuanId, 'attachment');
+        return $this->serveBukti($temuanId, true);
     }
 
     // ==========================================================
-    // PREVIEW / DOWNLOAD BUKTI YANG DIKIRIM AUDITEE SAAT MENJAWAB
+    // PREVIEW / DOWNLOAD BUKTI JAWABAN AUDITEE  (?i=NOMOR_FILE)
     // (URL memakai ID temuan, bukan ID assignment)
     // ==========================================================
     public function viewJawaban(int $temuanId)
     {
-        return $this->serveJawabanEvidence($temuanId, 'inline');
+        return $this->serveJawabanEvidence($temuanId, false);
     }
 
     public function downloadJawaban(int $temuanId)
     {
-        return $this->serveJawabanEvidence($temuanId, 'attachment');
+        return $this->serveJawabanEvidence($temuanId, true);
     }
 
-    private function serveJawabanEvidence(int $temuanId, string $disposition)
+    private function guardPimpinan()
     {
         if (!session()->get('logged_in')) {
             return redirect()->to('/')->with('error', 'Silakan login terlebih dahulu.');
@@ -409,6 +577,88 @@ class RtlController extends BaseController
             return redirect()->to('/')->with('error', 'Akses ditolak.');
         }
 
+        return null;
+    }
+
+    /**
+     * Bukti perbaikan.
+     * Urutan: file fisik (public/ lalu writable/uploads/bukti_perbaikan) ->
+     * untuk file pertama, fallback ke BLOB hasil alur revisi auditee.
+     */
+    private function serveBukti(int $temuanId, bool $download)
+    {
+        if ($redirect = $this->guardPimpinan()) {
+            return $redirect;
+        }
+
+        helper('audit');
+        $db = Database::connect();
+
+        $temuan = $db->table('temuans')
+            ->select('id, audit_id, question_id, bukti_perbaikan')
+            ->where('id', $temuanId)
+            ->get()
+            ->getRowArray();
+
+        if (!$temuan || empty($temuan['bukti_perbaikan'])) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound(
+                'Bukti perbaikan untuk temuan ini tidak tersedia.'
+            );
+        }
+
+        $files = parse_evidence($temuan['bukti_perbaikan']);
+        $index = (int) ($this->request->getGet('i') ?? 0);
+
+        if (!isset($files[$index])) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        $filename = basename($files[$index]); // cegah ../ traversal
+        $path     = $this->locateFile($filename, [FCPATH . 'uploads/bukti_perbaikan/', WRITEPATH . 'uploads/bukti_perbaikan/']);
+        $content  = null;
+
+        if ($path !== null) {
+            $content = (string) file_get_contents($path);
+        } elseif ($index === 0) {
+            $blobRow = $db->table('audit_question_assignments')
+                ->select('evidence_file, evidence_filename')
+                ->where('audit_id', $temuan['audit_id'])
+                ->where('question_id', $temuan['question_id'])
+                ->where('evidence_file IS NOT NULL')
+                ->orderBy('evidence_uploaded_at', 'DESC')
+                ->get()
+                ->getRowArray();
+
+            if ($blobRow && !empty($blobRow['evidence_file'])) {
+                $content = (string) $blobRow['evidence_file'];
+                $nama    = parse_evidence($blobRow['evidence_filename'] ?? '')[0] ?? '';
+                if ($nama !== '') {
+                    $filename = basename($nama);
+                }
+            }
+        }
+
+        if ($content === null) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound(
+                'File bukti "' . $filename . '" tercatat di database, tetapi berkasnya tidak ditemukan di server.'
+            );
+        }
+
+        return $this->sendEvidence($content, $filename, $download, 'perbaikan', $temuan);
+    }
+
+    /**
+     * Bukti yang dikirim auditee saat menjawab.
+     * - Alur baru : file fisik di uploads/evidence, evidence_filename = JSON array.
+     * - Data lama : BLOB di kolom evidence_file.
+     */
+    private function serveJawabanEvidence(int $temuanId, bool $download)
+    {
+        if ($redirect = $this->guardPimpinan()) {
+            return $redirect;
+        }
+
+        helper('audit');
         $db = Database::connect();
 
         $temuan = $db->table('temuans')
@@ -425,29 +675,136 @@ class RtlController extends BaseController
             ->select('evidence_file, evidence_filename')
             ->where('audit_id', $temuan['audit_id'])
             ->where('question_id', $temuan['question_id'])
-            ->where('evidence_file IS NOT NULL')
             ->orderBy('id', 'DESC')
             ->get()
             ->getRowArray();
 
-        if (!$row || $row['evidence_file'] === '' || $row['evidence_file'] === null) {
+        if (!$row) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound(
                 'Auditee tidak mengunggah bukti untuk pertanyaan ini.'
             );
         }
 
-        $content  = (string) $row['evidence_file'];
-        $realName = !empty($row['evidence_filename']) ? basename($row['evidence_filename']) : 'bukti-jawaban';
+        $files = parse_evidence($row['evidence_filename'] ?? '');
 
-        if ($disposition === 'attachment') {
-            return $this->response->download($realName, $content, true);
+        if (!empty($row['evidence_file'])) {
+            $content  = (string) $row['evidence_file'];
+            $filename = basename($files[0] ?? trim((string) ($row['evidence_filename'] ?? '')) ?: 'bukti-jawaban');
+        } else {
+            $index = (int) ($this->request->getGet('i') ?? 0);
+            if (!isset($files[$index])) {
+                throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound(
+                    'Auditee tidak mengunggah bukti untuk pertanyaan ini.'
+                );
+            }
+            $filename = basename($files[$index]);
+            $path     = $this->locateFile($filename, [FCPATH . 'uploads/evidence/', WRITEPATH . 'uploads/evidence/']);
+            if ($path === null) {
+                log_message('error', 'Bukti jawaban tidak ditemukan di disk: ' . $filename . ' (temuan ' . $temuanId . ')');
+                throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+            }
+            $content = (string) file_get_contents($path);
         }
 
+        return $this->sendEvidence($content, $filename, $download, 'jawaban', $temuan);
+    }
+
+    /**
+     * Kirim isi file ke browser (sama seperti penyajian bukti di detail LHA):
+     * - tipe ditentukan dari ISI file, fallback ke ekstensi
+     * - hanya gambar & PDF yang tampil inline; selain itu selalu attachment
+     * - unduhan (bukan preview) dicatat ke Log Aktivitas
+     */
+    private function sendEvidence(string $content, string $filename, bool $download, string $jenis, array $temuan)
+    {
+        $ext  = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $mime = $this->guessMime($filename, $content);
+
+        $inlineMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
+        $disposition = ($download || !in_array($mime, $inlineMimes, true)) ? 'attachment' : 'inline';
+
+        // Fetch dari modal preview menandai dirinya dengan header X-Preview: tidak dicatat sebagai unduhan.
+        $isPreviewFetch = $this->request->getHeaderLine('X-Preview') === '1';
+
+        if ($disposition === 'attachment' && !$isPreviewFetch) {
+            helper('download_log');
+            catat_download_bukti($jenis, (int) $temuan['audit_id'], (int) $temuan['question_id'], (int) $temuan['id'], $filename);
+        }
+
+        $asciiName = preg_replace('/[^\x20-\x7E]/', '_', $filename);
+        $asciiName = str_replace(['"', '\\', '%', ';'], '_', $asciiName);
+
         return $this->response
-            ->setHeader('Content-Type', $this->guessMime($realName, $content))
+            ->setContentType($mime, '')
+            ->setHeader('Content-Disposition', $disposition . '; filename="' . $asciiName . '"; filename*=UTF-8\'\'' . rawurlencode($filename))
+            ->setHeader('Content-Length', (string) strlen($content))
             ->setHeader('X-Content-Type-Options', 'nosniff')
-            ->setHeader('Content-Disposition', 'inline; filename="' . str_replace('"', '', $realName) . '"')
+            ->setHeader('Cache-Control', 'private, max-age=300')
             ->setBody($content);
+    }
+
+    /** Cari file di daftar folder; hanya nama file (tanpa path) yang diterima. */
+    private function locateFile(string $filename, array $dirs): ?string
+    {
+        $filename = basename($filename);
+        if ($filename === '') {
+            return null;
+        }
+        foreach ($dirs as $dir) {
+            if (is_file($dir . $filename)) {
+                return $dir . $filename;
+            }
+        }
+
+        return null;
+    }
+
+    /** Data satu kartu berkas untuk view (ikon, warna, URL preview/unduh). */
+    private function buildFileItem(string $name, int $i, string $viewUrl, string $dlUrl, ?int $size, bool $missing): array
+    {
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        $iconMap = [
+            'pdf'  => ['bi-file-earmark-pdf', 'text-danger'],
+            'doc'  => ['bi-file-earmark-word', 'text-primary'],
+            'docx' => ['bi-file-earmark-word', 'text-primary'],
+            'xls'  => ['bi-file-earmark-excel', 'text-success'],
+            'xlsx' => ['bi-file-earmark-excel', 'text-success'],
+            'csv'  => ['bi-file-earmark-excel', 'text-success'],
+            'ppt'  => ['bi-file-earmark-ppt', 'text-warning'],
+            'pptx' => ['bi-file-earmark-ppt', 'text-warning'],
+            'zip'  => ['bi-file-earmark-zip', 'text-secondary'],
+            'rar'  => ['bi-file-earmark-zip', 'text-secondary'],
+            'txt'  => ['bi-file-earmark-text', 'text-secondary'],
+        ];
+        [$icon, $color] = $iconMap[$ext] ?? ['bi-file-earmark', 'text-secondary'];
+
+        return [
+            'name'         => $name,
+            'index'        => $i,
+            'ext'          => $ext,
+            'is_image'     => in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true),
+            'icon'         => $icon,
+            'color'        => $color,
+            'size_label'   => $size !== null && $size > 0 ? $this->formatBytes($size) : '',
+            'missing'      => $missing,
+            'view_url'     => $viewUrl,
+            'download_url' => $dlUrl,
+        ];
+    }
+
+    private function tgl($value, bool $withTime = false): string
+    {
+        if (empty($value) || strpos((string) $value, '0000-00-00') === 0) {
+            return '-';
+        }
+        $ts = strtotime((string) $value);
+        if ($ts === false) {
+            return '-';
+        }
+        $bulan = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+        return date('j', $ts) . ' ' . $bulan[(int) date('n', $ts)] . ' ' . date('Y', $ts)
+            . ($withTime ? ' ' . date('H:i', $ts) : '');
     }
 
     private function formatBytes(int $bytes): string
@@ -458,162 +815,53 @@ class RtlController extends BaseController
         if ($bytes >= 1024) {
             return round($bytes / 1024) . ' KB';
         }
+
         return $bytes . ' B';
-    }
-
-    /**
-     * Mencari & mengirim file bukti perbaikan.
-     * Urutan pencarian:
-     *   1. public/uploads/bukti_perbaikan/   (hasil TindakLanjutController::saveBukti)
-     *   2. writable/uploads/bukti_perbaikan/ (kalau file lama tersimpan di sini)
-     *   3. BLOB audit_question_assignments.evidence_file (hasil alur revisi auditee)
-     */
-    private function serveBukti(int $temuanId, string $disposition)
-    {
-        if (!session()->get('logged_in')) {
-            return redirect()->to('/')->with('error', 'Silakan login terlebih dahulu.');
-        }
-        if (session()->get('role') !== 'pimpinan') {
-            return redirect()->to('/')->with('error', 'Akses ditolak.');
-        }
-
-        $db = Database::connect();
-
-        $temuan = $db->table('temuans')
-            ->select('id, audit_id, question_id, bukti_perbaikan')
-            ->where('id', $temuanId)
-            ->get()
-            ->getRowArray();
-
-        if (!$temuan || empty($temuan['bukti_perbaikan'])) {
-            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound(
-                'Bukti perbaikan untuk temuan ini tidak tersedia.'
-            );
-        }
-
-        // basename() mencegah path traversal (mis. "../../.env")
-        $filename = basename(trim($temuan['bukti_perbaikan']));
-
-        // ---------- 1 & 2: cari file fisik ----------
-        $candidates = [
-            FCPATH . 'uploads/bukti_perbaikan/' . $filename,
-            WRITEPATH . 'uploads/bukti_perbaikan/' . $filename,
-        ];
-
-        foreach ($candidates as $path) {
-            if (is_file($path)) {
-                if ($disposition === 'attachment') {
-                    return $this->response->download($path, null)->setFileName($filename);
-                }
-
-                return $this->response
-                    ->setHeader('Content-Type', $this->guessMime($filename, (string) file_get_contents($path)))
-                    ->setHeader('Content-Disposition', 'inline; filename="' . $filename . '"')
-                    ->setBody((string) file_get_contents($path));
-            }
-        }
-
-        // ---------- 3: fallback ke BLOB bukti dari jawaban auditee ----------
-        $blobRow = $db->table('audit_question_assignments')
-            ->select('evidence_file, evidence_filename')
-            ->where('audit_id', $temuan['audit_id'])
-            ->where('question_id', $temuan['question_id'])
-            ->where('evidence_file IS NOT NULL')
-            ->orderBy('evidence_uploaded_at', 'DESC')
-            ->get()
-            ->getRowArray();
-
-        if ($blobRow && !empty($blobRow['evidence_file'])) {
-            $content  = (string) $blobRow['evidence_file'];
-            $realName = !empty($blobRow['evidence_filename']) ? basename($blobRow['evidence_filename']) : $filename;
-
-            if ($disposition === 'attachment') {
-                return $this->response->download($realName, $content, true);
-            }
-
-            return $this->response
-                ->setHeader('Content-Type', $this->guessMime($realName, $content))
-                ->setHeader('Content-Disposition', 'inline; filename="' . $realName . '"')
-                ->setBody($content);
-        }
-
-        throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound(
-            'File bukti "' . $filename . '" tercatat di database, tetapi berkasnya tidak ditemukan di server.'
-        );
     }
 
     private function guessMime(string $filename, string $content = ''): string
     {
-        if ($content !== '' && function_exists('finfo_open')) {
-            $finfo = finfo_open(FILEINFO_MIME_TYPE);
-            if ($finfo !== false) {
-                $mime = finfo_buffer($finfo, $content);
-                finfo_close($finfo);
-                if (!empty($mime) && $mime !== 'application/x-empty') {
-                    return $mime;
-                }
+        $mime = '';
+        if ($content !== '' && class_exists('finfo')) {
+            $detected = (new \finfo(FILEINFO_MIME_TYPE))->buffer($content);
+            if (is_string($detected)) {
+                $mime = $detected;
             }
         }
 
-        return match (strtolower(pathinfo($filename, PATHINFO_EXTENSION))) {
-            'pdf'         => 'application/pdf',
-            'jpg', 'jpeg' => 'image/jpeg',
-            'png'         => 'image/png',
-            'gif'         => 'image/gif',
-            'doc'         => 'application/msword',
-            'docx'        => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'xls'         => 'application/vnd.ms-excel',
-            'xlsx'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'zip'         => 'application/zip',
-            default       => 'application/octet-stream',
-        };
+        $mimeMap = [
+            'pdf'  => 'application/pdf',
+            'jpg'  => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png'  => 'image/png',
+            'gif'  => 'image/gif',
+            'webp' => 'image/webp',
+            'doc'  => 'application/msword',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xls'  => 'application/vnd.ms-excel',
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'ppt'  => 'application/vnd.ms-powerpoint',
+            'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            'csv'  => 'text/csv',
+            'txt'  => 'text/plain',
+            'zip'  => 'application/zip',
+        ];
+
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        if ($mime === '' || in_array($mime, ['application/octet-stream', 'application/zip', 'text/plain', 'application/x-empty'], true)) {
+            $mime = $mimeMap[$ext] ?? ($mime !== '' && $mime !== 'application/x-empty' ? $mime : 'application/octet-stream');
+        }
+
+        return $mime;
     }
 
     private function getStatusNote(string $status): string
     {
         return match ($status) {
-            'Open' => 'Temuan ini <b>menunggu Auditee</b> untuk membuat Rencana Tindak Lanjut (RTL). Auditor akan me-review RTL yang diajukan.',
+            'Open'        => 'Temuan ini <b>menunggu Auditee</b> untuk membuat Rencana Tindak Lanjut (RTL). Auditor akan me-review RTL yang diajukan.',
             'In_Progress' => 'RTL telah <b>disetujui Auditor</b>. Auditee sedang mengerjakan perbaikan sesuai rencana yang telah disepakati.',
-            'Closed' => 'RTL telah dinyatakan <b>Closed (Selesai)</b> setelah bukti perbaikan diverifikasi oleh Auditor.',
-            default => 'Status tidak diketahui.',
+            'Closed'      => 'RTL telah dinyatakan <b>Closed (Selesai)</b> setelah bukti perbaikan diverifikasi oleh Auditor.',
+            default       => 'Status tidak diketahui.',
         };
-    }
-
-    private function buildRiwayat(array $rtl): array
-    {
-        $riwayat = [];
-
-        // Tahap 1: Audit selesai
-        $riwayat[] = [
-            'tanggal'   => $rtl['created_at'] ? date('d M Y', strtotime($rtl['created_at'])) : '-',
-            'oleh'      => (string) ($rtl['auditor_name'] ?? 'Auditor'),
-            'judul'     => 'Temuan Dibuat',
-            'isi'       => 'Temuan dicatat saat proses audit selesai.',
-            'highlight' => false,
-        ];
-
-        // Tahap 2: RTL disetujui (jika In_Progress atau Closed)
-        if (in_array($rtl['status'], ['In_Progress', 'Closed'])) {
-            $riwayat[] = [
-                'tanggal'   => $rtl['updated_at'] ? date('d M Y', strtotime($rtl['updated_at'])) : '-',
-                'oleh'      => (string) ($rtl['auditor_name'] ?? 'Auditor'),
-                'judul'     => 'RTL Disetujui',
-                'isi'       => 'Auditor menyetujui RTL yang diajukan Auditee. Status berubah menjadi In_Progress.',
-                'highlight' => true,
-            ];
-        }
-
-        // Tahap 3: Closed
-        if ($rtl['status'] === 'Closed') {
-            $riwayat[] = [
-                'tanggal'   => $rtl['updated_at'] ? date('d M Y', strtotime($rtl['updated_at'])) : '-',
-                'oleh'      => (string) ($rtl['auditor_name'] ?? 'Auditor'),
-                'judul'     => 'Bukti Perbaikan Diverifikasi',
-                'isi'       => 'Bukti perbaikan telah diverifikasi dan temuan dinyatakan Closed.',
-                'highlight' => true,
-            ];
-        }
-
-        return $riwayat;
     }
 }

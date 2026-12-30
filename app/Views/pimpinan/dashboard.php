@@ -1,21 +1,19 @@
 <?= $this->extend('layouts/main') ?>
+
+<?= $this->section('page_header') ?>
+<div>
+    <h4 class="mb-0" style="font-size: 1.1rem; font-weight: 700; color: var(--primary-navy); margin: 0;">
+        DASHBOARD PIMPINAN - POLBAN
+    </h4>
+    <small style="font-size: 0.8rem; color: #6c757d;">
+        <?= !empty($is_archive) ? 'Rekap Kondisi Tata Kelola TI Periode yang Diarsipkan (Baca-Saja)' : 'Ringkasan Kondisi Tata Kelola TI Periode Berjalan' ?>
+    </small>
+</div>
+<?= $this->endSection() ?>
+
 <?= $this->section('content') ?>
-<?php
-/**
- * @var string $page_title
- * @var int $caupan_sistem
- * @var int $target_sistem
- * @var int $persentase_cakupan
- * @var float $skor_kematangan
- * @var string $level_kematangan
- * @var string $color_kematangan
- * @var int $total_temuan
- * @var array $risiko_counts
- * @var array $temuan_prioritas
- */
-?>
-<script src="<?= base_url('assets/vendor/js/chart.js') ?>"></script>
-<script src="<?= base_url('assets/vendor/js/chartjs-plugin-datalabels@2.js') ?>"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
 <style>
     /* ===== WRAPPER UTAMA - FULL WIDTH ===== */
     .dashboard-wrapper {
@@ -223,6 +221,15 @@
         color: #B45309;
     }
 
+    .status-overdue .dot {
+        background: #DC2626;
+    }
+
+    .status-overdue {
+        color: #DC2626;
+        font-weight: 800;
+    }
+
     .status-closed .dot {
         background: #22C55E;
     }
@@ -285,9 +292,164 @@
             font-size: 0.8rem;
         }
     }
+
+    /* ===== BANNER PERIODE ===== */
+    .periode-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-left: 4px solid #3B5BFD;
+        border-radius: 12px;
+        padding: 18px 28px;
+        margin-bottom: 24px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    }
+
+    .periode-banner.is-archive {
+        border-left-color: #64748B;
+    }
+
+    .periode-banner.is-empty {
+        border-left-color: #F59E0B;
+    }
+
+    .periode-banner .pb-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #64748B;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .periode-banner .pb-title {
+        font-size: 1.25rem;
+        font-weight: 800;
+        color: #0F172A;
+        line-height: 1.3;
+    }
+
+    .periode-banner .pb-range {
+        font-size: 0.85rem;
+        color: #475569;
+    }
+
+    .periode-banner .pb-side {
+        min-width: 240px;
+        text-align: right;
+    }
+
+    .pb-badge {
+        display: inline-block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: #DBEAFE;
+        color: #1D4ED8;
+    }
+
+    .pb-badge.archive {
+        background: #E2E8F0;
+        color: #475569;
+    }
+
+    .pb-progress {
+        height: 6px;
+        background: #EEF1F6;
+        border-radius: 3px;
+        margin: 8px 0 4px;
+        overflow: hidden;
+    }
+
+    .pb-progress>div {
+        height: 100%;
+        background: #3B5BFD;
+        border-radius: 3px;
+    }
+
+    .pb-note {
+        font-size: 0.78rem;
+        color: #64748B;
+    }
+
+    .pb-back {
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-decoration: none;
+    }
 </style>
 
 <div class="dashboard-wrapper">
+    <?php
+    // Variabel dari controller: $periode (array|null), $is_archive (bool), $back_url (string|null)
+    /** @var array|null $periode */
+    /** @var bool $is_archive */
+    /** @var string|null $back_url */
+    $periode    = $periode ?? null;
+    $is_archive = !empty($is_archive);
+    $back_url   = $back_url ?? null;
+
+    $namaBulan = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    $fmtTgl = static function (string $d) use ($namaBulan): string {
+        $t = strtotime($d);
+        return date('j', $t) . ' ' . $namaBulan[(int) date('n', $t)] . ' ' . date('Y', $t);
+    };
+
+    $pbNote = '';
+    $pbPct  = 0;
+    if ($periode) {
+        $today = new DateTime('today');
+        $start = new DateTime($periode['tanggal_mulai']);
+        $end   = new DateTime($periode['tanggal_selesai']);
+        $total = max(1, $start->diff($end)->days);
+
+        if ($is_archive) {
+            $pbNote = 'Periode telah selesai';
+            $pbPct  = 100;
+        } elseif ($today < $start) {
+            $pbNote = 'Mulai ' . $today->diff($start)->days . ' hari lagi';
+        } elseif ($today > $end) {
+            $pbNote = 'Melewati tanggal selesai';
+            $pbPct  = 100;
+        } else {
+            $pbNote = 'Sisa ' . $today->diff($end)->days . ' hari';
+            $pbPct  = (int) round(($start->diff($today)->days / $total) * 100);
+        }
+    }
+    ?>
+    <?php if ($periode): ?>
+        <div class="periode-banner <?= $is_archive ? 'is-archive' : '' ?>">
+            <div>
+                <div class="pb-label">Periode Audit <?= $is_archive ? 'Diarsipkan' : 'Berjalan' ?></div>
+                <div class="pb-title"><?= esc($periode['nama_periode']) ?></div>
+                <div class="pb-range"><?= esc($fmtTgl($periode['tanggal_mulai'])) ?> &ndash; <?= esc($fmtTgl($periode['tanggal_selesai'])) ?></div>
+            </div>
+            <div class="pb-side">
+                <?php if ($is_archive && $back_url): ?>
+                    <span class="pb-badge archive">Arsip</span>
+                    <div class="mt-2"><a class="pb-back" href="<?= esc($back_url, 'url') ?>">&larr; Kembali ke Arsip Periode</a></div>
+                <?php else: ?>
+                    <span class="pb-badge">Berjalan</span>
+                    <div class="pb-progress">
+                        <div style="width: <?= (int) $pbPct ?>%;"></div>
+                    </div>
+                    <div class="pb-note"><?= esc($pbNote) ?></div>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php else: ?>
+        <div class="periode-banner is-empty">
+            <div>
+                <div class="pb-label">Periode Audit</div>
+                <div class="pb-title">Belum ada periode yang berjalan</div>
+                <div class="pb-range">Semua angka di bawah menampilkan 0 sampai admin membuka periode baru.</div>
+            </div>
+        </div>
+    <?php endif; ?>
     <!-- ===== STAT CARDS ROW ===== -->
     <div class="row g-4 mb-4">
         <div class="col-12 col-md-6 col-lg-4">

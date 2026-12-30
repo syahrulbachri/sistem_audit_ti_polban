@@ -105,7 +105,7 @@
             <form method="get" action="/pimpinan/lha" id="filterForm" class="row g-3 align-items-end">
 
                 <!-- Search Bar (Auto-submit dengan debounce) -->
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <label class="form-label fw-bold small">🔍 Pencarian Global</label>
                     <input type="text"
                         name="search"
@@ -115,19 +115,22 @@
                         placeholder="Cari judul, periode, unit, atau framework...">
                 </div>
 
-                <!-- Filter Periode (DINAMIS - Auto-submit) -->
-                <div class="col-md-2">
+                <!-- Periode: terkunci ke periode yang sedang dibuka (hanya informasi, bukan filter) -->
+                <div class="col-md-3">
                     <label class="form-label fw-bold small">Periode</label>
-                    <select name="periode" class="form-select" onchange="this.form.submit()">
-                        <option value="">Semua Periode</option>
-                        <?php if (!empty($periodes)): ?>
-                            <?php foreach ($periodes as $p): ?>
-                                <option value="<?= esc((string) $p->id) ?>" <?= $filterPeriode == $p->id ? 'selected' : '' ?>>
-                                    <?= esc((string) $p->nama_periode) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </select>
+                    <?php
+                    $pScope = periode_scope();
+                    $pLabel = $pScope
+                        ? $pScope['nama_periode'] . (periode_arsip() ? ' (Arsip)' : '')
+                        : 'Belum ada periode berjalan';
+                    $pTitle = $pScope
+                        ? $pLabel . ' - ' . date('j M Y', strtotime($pScope['tanggal_mulai'])) . ' s/d ' . date('j M Y', strtotime($pScope['tanggal_selesai']))
+                        : $pLabel;
+                    ?>
+                    <input type="text" id="periodeInfo" class="form-control"
+                        value="<?= esc($pLabel) ?>" title="<?= esc($pTitle) ?>"
+                        aria-label="Periode yang sedang dibuka" readonly tabindex="-1"
+                        style="background-color:#F8FAFC;cursor:default;text-overflow:ellipsis;">
                 </div>
 
                 <!-- Filter Unit (DINAMIS - Auto-submit) -->
@@ -163,7 +166,7 @@
 
                 <!-- Tombol Reset / Status Filter -->
                 <div class="col-md-2">
-                    <?php if ($search || $filterFramework || $filterPeriode || $filterAuditee): ?>
+                    <?php if ($search || $filterFramework || $filterAuditee): ?>
                         <a href="/pimpinan/lha" class="btn btn-reset-filter w-100">
                             <i class="bi bi-x-circle-fill me-1"></i>Reset Filter
                         </a>
@@ -468,7 +471,7 @@
         }
 
         // ===== DROPDOWN FILTER (Tetap auto-submit ke server) =====
-        const dropdowns = filterForm.querySelectorAll('select[name="periode"], select[name="auditee"], select[name="framework"]');
+        const dropdowns = filterForm.querySelectorAll('select[name="auditee"], select[name="framework"]');
         dropdowns.forEach(dropdown => {
             dropdown.addEventListener('change', function() {
                 filterForm.submit();

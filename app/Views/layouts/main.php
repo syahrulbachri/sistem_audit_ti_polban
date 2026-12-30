@@ -193,6 +193,38 @@
                 display: block;
             }
         }
+
+        .sidebar-arsip-info {
+            background: rgba(245, 126, 32, 0.15);
+            border: 1px solid var(--accent-orange);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 0.78rem;
+            line-height: 1.4;
+        }
+
+        .sidebar-arsip-title {
+            color: var(--accent-orange);
+            font-weight: 700;
+            letter-spacing: .5px;
+            margin-bottom: 4px;
+        }
+
+        .sidebar-arsip-text {
+            color: rgba(255, 255, 255, 0.75);
+        }
+
+        .sidebar-arsip-name {
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.85rem;
+            margin-top: 2px;
+        }
+
+        .sidebar-arsip-range {
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 0.72rem;
+        }
     </style>
 </head>
 
