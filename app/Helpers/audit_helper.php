@@ -45,13 +45,72 @@ if (!function_exists('parse_evidence')) {
     }
 }
 
+if (!function_exists('tgl_id')) {
+    /**
+     * Format tanggal Indonesia: "21 Des 2026" (atau "21 Des 2026 08:50" bila $withTime = true).
+     * Aman untuk nilai kosong / tidak valid (mengembalikan "-").
+     */
+    function tgl_id($value, bool $withTime = false): string
+    {
+        if (empty($value)) {
+            return '-';
+        }
+
+        $ts = is_numeric($value) ? (int) $value : strtotime((string) $value);
+        if (!$ts) {
+            return '-';
+        }
+
+        $bulan = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        $out   = (int) date('j', $ts) . ' ' . $bulan[(int) date('n', $ts)] . ' ' . date('Y', $ts);
+
+        return $withTime ? $out . ' ' . date('H:i', $ts) : $out;
+    }
+}
+
+if (!function_exists('format_rupiah')) {
+    /** Format angka menjadi "Rp 1.500.000". */
+    function format_rupiah($value): string
+    {
+        return 'Rp ' . number_format((float) $value, 0, ',', '.');
+    }
+}
+
+if (!function_exists('file_icon_info')) {
+    /**
+     * Ikon & warna kartu file berdasarkan ekstensi.
+     * Mengembalikan [kelas ikon bootstrap-icons, kelas warna, apakah gambar].
+     */
+    function file_icon_info(string $filename): array
+    {
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $map = [
+            'pdf'  => ['bi-file-earmark-pdf', 'text-danger'],
+            'doc'  => ['bi-file-earmark-word', 'text-primary'],
+            'docx' => ['bi-file-earmark-word', 'text-primary'],
+            'xls'  => ['bi-file-earmark-excel', 'text-success'],
+            'xlsx' => ['bi-file-earmark-excel', 'text-success'],
+            'csv'  => ['bi-file-earmark-excel', 'text-success'],
+            'ppt'  => ['bi-file-earmark-ppt', 'text-warning'],
+            'pptx' => ['bi-file-earmark-ppt', 'text-warning'],
+            'zip'  => ['bi-file-earmark-zip', 'text-secondary'],
+            'rar'  => ['bi-file-earmark-zip', 'text-secondary'],
+            'txt'  => ['bi-file-earmark-text', 'text-secondary'],
+        ];
+        $isImage = in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
+        [$icon, $color] = $map[$ext] ?? ['bi-file-earmark', 'text-secondary'];
+
+        return [$icon, $color, $isImage, $ext];
+    }
+}
 if (!function_exists('validasi_ukuran_file')) {
     /**
      * Mengecek apakah ukuran file melebihi batas 5 MB.
      * @param int $ukuran_bytes Ukuran file dalam bytes.
      * @return bool True jika aman (<= 5MB), False jika ditolak (> 5MB).
      */
-    function validasi_ukuran_file($ukuran_bytes) {
+    function validasi_ukuran_file($ukuran_bytes)
+    {
         $batas_max_bytes = 5 * 1024 * 1024; // 5 MB dikonversi ke bytes
         return $ukuran_bytes <= $batas_max_bytes;
     }
