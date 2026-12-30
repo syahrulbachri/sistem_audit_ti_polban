@@ -26,10 +26,10 @@ class Database extends Config
      */
     public array $default = [
         'DSN'          => '',
-        'hostname'     => 'localhost',
-        'username'     => '',
-        'password'     => '',
-        'database'     => '',
+        'hostname'     => 'db',
+        'username'     => 'audit_user',
+        'password'     => 'audit_password',
+        'database'     => 'db_audit_it_polban3',
         'DBDriver'     => 'MySQLi',
         'DBPrefix'     => '',
         'pConnect'     => false,
@@ -190,15 +190,21 @@ class Database extends Config
         ],
     ];
 
-    public function __construct()
-    {
-        parent::__construct();
+   public function __construct()
+{
+    parent::__construct();
 
-        // Ensure that we always set the database group to 'tests' if
-        // we are currently running an automated test suite, so that
-        // we don't overwrite live data on accident.
-        if (ENVIRONMENT === 'testing') {
-            $this->defaultGroup = 'tests';
-        }
+    // Konfigurasi database dari file .env
+    $this->default['hostname'] = env('database.default.hostname', 'db');
+    $this->default['username'] = env('database.default.username', 'audit_user');
+    $this->default['password'] = env('database.default.password', 'audit_password');
+    $this->default['database'] = env('database.default.database', 'db_audit_it_polban3');
+    $this->default['DBDriver'] = env('database.default.DBDriver', 'MySQLi');
+    $this->default['DBPrefix'] = env('database.default.DBPrefix', '');
+    $this->default['port'] = (int) env('database.default.port', 3306);
+
+    if (ENVIRONMENT === 'testing') {
+        $this->defaultGroup = 'tests';
     }
+}
 }

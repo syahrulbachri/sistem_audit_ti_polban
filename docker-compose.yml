@@ -1,0 +1,96 @@
+
+services:
+  # =====================================
+  # APLIKASI CODEIGNITER 4
+  # =====================================
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+
+
+
+    ports:
+      - "2009:80"
+
+    volumes:
+      - .:/var/www/html
+      - ./docker/apache/default.conf:/etc/apache2/sites-available/000-default.conf
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    networks:
+      - audit_network
+
+    restart: unless-stopped
+
+  # =====================================
+  # DATABASE MYSQL
+  # =====================================
+  db:
+    image: mysql:8.0
+
+
+
+    environment:
+      MYSQL_ROOT_PASSWORD: root_password
+      MYSQL_DATABASE: db_audit_it_polban3
+      MYSQL_USER: audit_user
+      MYSQL_PASSWORD: audit_password
+
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./database:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysql -uroot -p"$${MYSQL_ROOT_PASSWORD}" -Nse "SELECT 1 FROM information_schema.tables WHERE table_schema='$${MYSQL_DATABASE}' AND table_name='activity_logs' LIMIT 1" | grep -q 1
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+    networks:
+      - audit_network
+
+    restart: unless-stopped
+
+  # =====================================
+  # PHPMYADMIN
+  # =====================================
+  phpmyadmin:
+    image: phpmyadmin:latest
+
+
+
+    ports:
+      - "2223:80"
+
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    networks:
+      - audit_network
+
+    restart: unless-stopped
+
+# =====================================
+# VOLUME DATABASE
+# =====================================
+volumes:
+  db_data:
+
+# =====================================
+# NETWORK
+# =====================================
+networks:
+  audit_network:
+    driver: bridge
