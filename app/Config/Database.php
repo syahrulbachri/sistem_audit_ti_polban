@@ -24,6 +24,7 @@ class Database extends Config
      *
      * @var array<string, mixed>
      */
+
     public array $default = [
         'DSN'          => '',
         'hostname'     => 'db',
@@ -50,6 +51,7 @@ class Database extends Config
             'time'     => 'H:i:s',
         ],
     ];
+
 
     //    /**
     //     * Sample database connection for SQLite3.
@@ -190,21 +192,21 @@ class Database extends Config
         ],
     ];
 
-   public function __construct()
-{
-    parent::__construct();
+    public function __construct()
+    {
+        parent::__construct();
 
-    // Konfigurasi database dari file .env
-    $this->default['hostname'] = env('database.default.hostname', 'db');
-    $this->default['username'] = env('database.default.username', 'audit_user');
-    $this->default['password'] = env('database.default.password', 'audit_password');
-    $this->default['database'] = env('database.default.database', 'db_audit_it_polban3');
-    $this->default['DBDriver'] = env('database.default.DBDriver', 'MySQLi');
-    $this->default['DBPrefix'] = env('database.default.DBPrefix', '');
-    $this->default['port'] = (int) env('database.default.port', 3306);
+        // Konfigurasi database dari file .env
+        $this->default['hostname'] = env('database.default.hostname', 'db');
+        $this->default['username'] = env('database.default.username', 'audit_user');
+        $this->default['password'] = env('database.default.password', 'audit_password');
+        $this->default['database'] = env('database.default.database', 'db_audit_it_polban3');
+        $this->default['DBDriver'] = env('database.default.DBDriver', 'MySQLi');
+        $this->default['DBPrefix'] = env('database.default.DBPrefix', '');
+        $this->default['port'] = (int) env('database.default.port', 3306);
 
-    if (ENVIRONMENT === 'testing') {
-        $this->defaultGroup = 'tests';
+        if (ENVIRONMENT === 'testing') {
+            $this->defaultGroup = 'tests';
+        }
     }
-}
 }
